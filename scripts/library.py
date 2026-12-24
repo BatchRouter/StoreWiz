@@ -4,6 +4,7 @@
     library.py check
     library.py build OUT
     library.py verify [ID...] --ewiz PATH
+    library.py packages FOLDER --ewiz PATH --url-base URL
 
 Only the standard library is needed (Python 3.11 or later).
 """
@@ -360,6 +361,28 @@ def inspect(ewiz, path):
     return json.loads(done.stdout)
 
 
+def targets_of(info):
+    """The entry's names for a package's targets. Portable ones run on any computer."""
+    return sorted({"any" if t in ("web", "lua", "wasi") else t for t in info["targets"]})
+
+
+def describe(folder, ewiz, url_base, look=inspect):
+    """The fields of an entry that come from the package files themselves."""
+    if not https(url_base):
+        raise Invalid(["--url-base has to be an https address"])
+    found = []
+    for path in sorted(folder.glob("*.ewz")):
+        info = look(ewiz, path)
+        data = path.read_bytes()
+        found.append({"id": info["id"], "name": info["name"], "version": info["version"],
+                      "packages": [{"targets": targets_of(info),
+                                    "url": url_base.rstrip("/") + "/" + path.name,
+                                    "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}]})
+    if not found:
+        raise Invalid([f"there are no .ewz files in {folder}"])
+    return found
+
+
 def verify(ids, ewiz, root=ROOT, get=download, look=inspect):
     entries = {entry["id"]: entry for entry, _ in load(root)}
     unknown = [wanted for wanted in ids if wanted not in entries]
@@ -377,12 +400,10 @@ def verify(ids, ewiz, root=ROOT, get=download, look=inspect):
                     if (length, sha) != (package["size"], package["sha256"]):
                         raise ValueError(f"size or sha256 differs: {length} bytes, {sha}")
                     info = look(ewiz, path)
-                    # Portable packages run on any computer.
-                    targets = {"any" if t in ("web", "lua", "wasi") else t for t in info["targets"]}
                     for what, expected, actual in (
                             ("id", entry["id"], info["id"]),
                             ("version", entry["version"], info["version"]),
-                            ("targets", sorted(package["targets"]), sorted(targets))):
+                            ("targets", sorted(package["targets"]), targets_of(info))):
                         if expected != actual:
                             problems.append(f"{name}: the package's {what} is {actual!r}, "
                                             f"the entry says {expected!r}")
@@ -400,6 +421,10 @@ def main(arguments=None):
     checking = commands.add_parser("verify")
     checking.add_argument("ids", nargs="*")
     checking.add_argument("--ewiz", required=True)
+    describing = commands.add_parser("packages")
+    describing.add_argument("folder", type=Path)
+    describing.add_argument("--ewiz", required=True)
+    describing.add_argument("--url-base", required=True)
     args = parser.parse_args(arguments)
     try:
         if args.command == "check":
@@ -407,6 +432,8 @@ def main(arguments=None):
         elif args.command == "build":
             build(args.out)
             print(f"Built {args.out}")
+        elif args.command == "packages":
+            print(json.dumps(describe(args.folder, args.ewiz, args.url_base), indent=2))
         else:
             verify(args.ids, args.ewiz)
             print("Every package matches its entry.")

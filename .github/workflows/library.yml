@@ -1,0 +1,88 @@
+name: Library
+
+# A pull request that touches the library gets its changed packages checked.
+# Running it by hand on main checks everything and publishes the pages.
+on:
+  pull_request:
+    branches: [dev, test, main]
+    paths: ['library/**']
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: storewiz-library-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The ExeWiz kit that reads the packages, pinned by the release's digest.
+  EXEWIZ_URL: https://github.com/BatchRouter/ExeWiz/releases/download/v0.5.1/ExeWiz-0.5.1-linux-x64.tar.gz
+  EXEWIZ_SHA256: d89ccaf3c4ce8f83b382f46fc315fcf27bf950ad2a00bf07ad5f885f22b5f989
+
+jobs:
+  check:
+    name: Check packages and build the pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the selected revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the entries
+        run: python3 -B scripts/library.py check
+
+      - name: Get the pinned ExeWiz kit
+        run: |
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --retry 3 --max-time 300 -o "$RUNNER_TEMP/exewiz.tar.gz" "$EXEWIZ_URL"
+          echo "$EXEWIZ_SHA256  $RUNNER_TEMP/exewiz.tar.gz" | sha256sum --check --strict
+          mkdir "$RUNNER_TEMP/exewiz"
+          tar -xzf "$RUNNER_TEMP/exewiz.tar.gz" -C "$RUNNER_TEMP/exewiz"
+
+      - name: Verify the changed packages
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # Removed entries have nothing to download.
+          changed=$(git diff --name-only --no-renames --diff-filter=d "$BASE...HEAD" -- library/apps library/icons)
+          mapfile -t ids < <(printf '%s\n' "$changed" | sed -nE 's#^library/(apps/(.*)\.json|icons/(.*)\.png)$#\2\3#p' | sort -u)
+          if [ "${#ids[@]}" -eq 0 ]; then
+            echo "No entry was added or changed."
+          else
+            python3 -B scripts/library.py verify "${ids[@]}" --ewiz "$RUNNER_TEMP/exewiz/ewiz"
+          fi
+
+      - name: Verify every package
+        if: github.event_name == 'workflow_dispatch'
+        run: python3 -B scripts/library.py verify --ewiz "$RUNNER_TEMP/exewiz/ewiz"
+
+      - name: Build the pages
+        run: python3 -B scripts/library.py build dist/pages
+
+      - name: Upload the pages
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: dist/pages/
+
+  deploy:
+    name: Publish the library
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

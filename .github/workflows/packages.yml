@@ -1,0 +1,124 @@
+name: Build packages
+
+# Makes .ewz files for Wiz tools whose own releases have none yet.
+on:
+  workflow_dispatch:
+    inputs:
+      products:
+        description: Product names with spaces between them, for example DiskWiz TaskWiz
+        required: true
+        type: string
+      publish:
+        description: Also attach the files to a release of this repository (main only)
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: storewiz-packages
+  cancel-in-progress: false
+
+env:
+  EXEWIZ_URL: https://github.com/BatchRouter/ExeWiz/releases/download/v0.5.1/ExeWiz-0.5.1-linux-x64.tar.gz
+  EXEWIZ_SHA256: d89ccaf3c4ce8f83b382f46fc315fcf27bf950ad2a00bf07ad5f885f22b5f989
+
+jobs:
+  build:
+    name: Build and describe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      tag: ${{ steps.names.outputs.tag }}
+    steps:
+      - name: Check out this repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the packaging scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: BatchRouter/CoreWiz
+          ref: f5752e763c6201762e8d76e9b262f7ef711711a6
+          path: corewiz
+          persist-credentials: false
+
+      - name: Check the product names
+        id: names
+        env:
+          PRODUCTS: ${{ inputs.products }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$PRODUCTS" =~ ^[A-Za-z]+Wiz(\ [A-Za-z]+Wiz)*$ ]] || { echo "Give product names such as: DiskWiz TaskWiz"; exit 1; }
+          for product in $PRODUCTS; do
+            assets=$(gh release view -R "BatchRouter/$product" --json assets -q '.assets[].name')
+            if grep -q '\.ewz$' <<<"$assets"; then
+              echo "$product already publishes a .ewz file. List that one instead."
+              exit 1
+            fi
+          done
+          echo "tag=packages-$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Get the pinned ExeWiz kit
+        run: |
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --retry 3 --max-time 300 -o "$RUNNER_TEMP/exewiz.tar.gz" "$EXEWIZ_URL"
+          echo "$EXEWIZ_SHA256  $RUNNER_TEMP/exewiz.tar.gz" | sha256sum --check --strict
+          mkdir "$RUNNER_TEMP/exewiz"
+          tar -xzf "$RUNNER_TEMP/exewiz.tar.gz" -C "$RUNNER_TEMP/exewiz"
+
+      - name: Build the packages
+        env:
+          PRODUCTS: ${{ inputs.products }}
+        run: |
+          read -r -a products <<<"$PRODUCTS"
+          python3 -IB corewiz/scripts/ewz/package_apps.py --ewiz "$RUNNER_TEMP/exewiz/ewiz" --output dist "${products[@]}"
+          (cd dist && sha256sum -- *.ewz > SHA256SUMS)
+
+      - name: Print the library entries
+        env:
+          TAG: ${{ steps.names.outputs.tag }}
+        run: |
+          python3 -B scripts/library.py packages dist --ewiz "$RUNNER_TEMP/exewiz/ewiz" \
+            --url-base "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG" | tee "$RUNNER_TEMP/entries.json"
+          {
+            echo 'Entry fields for these files. The addresses work once the files are published.'
+            echo '```json'
+            cat "$RUNNER_TEMP/entries.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: packages
+          path: dist/*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish the files
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: packages
+          path: dist
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          (cd dist && sha256sum --check --strict SHA256SUMS)
+          # A release that exists is left alone, so listed files never change.
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Packages ${TAG#packages-}" --notes "Packages listed by the StoreWiz library." dist/*

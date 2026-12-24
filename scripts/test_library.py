@@ -175,6 +175,17 @@ class Library(unittest.TestCase):
         with self.assertRaisesRegex(library.Invalid, "no entry"):
             run(ids=["org.example.z"])
 
+    def test_describing_built_packages(self):
+        (self.root / "A-Setup.ewz").write_bytes(b"hello")
+        info = {"id": "org.example.a", "name": "A", "version": "1.0.0", "targets": ["web"]}
+        found = library.describe(self.root, "ewiz", "https://example.org/r/", lambda *_: info)
+        package = found[0]["packages"][0]
+        self.assertEqual(package["targets"], ["any"])
+        self.assertEqual(package["url"], "https://example.org/r/A-Setup.ewz")
+        self.assertEqual(package["sha256"], hashlib.sha256(b"hello").hexdigest())
+        with self.assertRaises(library.Invalid):
+            library.describe(self.root, "ewiz", "http://example.org/", lambda *_: info)
+
     def test_redirects_stay_on_https(self):
         with self.assertRaisesRegex(OSError, "https"):
             library.OnlyHttps().redirect_request(None, None, 302, "", {}, "http://example.org/")
