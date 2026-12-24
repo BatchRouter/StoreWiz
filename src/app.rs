@@ -1,0 +1,476 @@
+//! The window's state and what a click does.
+
+mod details;
+mod libraries;
+mod list;
+mod parts;
+#[cfg(test)]
+mod tests;
+mod view;
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, atomic::Ordering, mpsc};
+
+use eframe::egui::{self, TextureHandle};
+
+use crate::exewiz::{Ewiz, Installed};
+use crate::jobs::{self, Action, Control, Fetched, Message, Sender, Task};
+use crate::library::{self, App, Package};
+use crate::net::Failure;
+use crate::settings::{self, Folders};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Discover,
+    Category(&'static str),
+    Installed,
+    Updates,
+    Libraries,
+}
+
+/// A question that is waiting for an answer.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Dialog {
+    Install(String),
+    /// Updates that remove the old copy first.
+    Update(Vec<String>),
+    Remove(String),
+}
+
+/// What the main button of an app does now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    Busy,
+    Update,
+    Open,
+    Install,
+    /// There is no build for this computer.
+    Elsewhere,
+}
+
+/// Whether ExeWiz is here.
+#[derive(Debug, PartialEq)]
+pub enum Engine {
+    Looking,
+    Missing,
+    Here,
+}
+
+pub struct Store {
+    folders: Folders,
+    local: bool,
+    target: String,
+    find: fn() -> Option<Ewiz>,
+    sender: Sender,
+    events: mpsc::Receiver<Message>,
+    queue: mpsc::Sender<Task>,
+
+    pub addresses: Vec<String>,
+    fetched: HashMap<String, Fetched>,
+    /// Counts refreshes, so that a late answer to an old one is dropped.
+    run: u64,
+    loading: HashSet<String>,
+    pub apps: Vec<App>,
+
+    engine: Engine,
+    ewiz: Option<Ewiz>,
+    pub installed: HashMap<String, Installed>,
+    list_problem: Option<String>,
+
+    tasks: HashMap<String, (Action, Arc<Control>)>,
+    errors: HashMap<String, String>,
+    /// `None` while loading, or when the icon could not be read.
+    icons: HashMap<String, Option<TextureHandle>>,
+
+    pub page: Page,
+    /// The app whose details are shown.
+    pub shown: Option<String>,
+    pub query: String,
+    selected: usize,
+    /// Give the selected row the keyboard in the next frame.
+    focus_row: bool,
+    focus_search: bool,
+    pub dialog: Option<Dialog>,
+    typed_address: String,
+    address_problem: Option<String>,
+}
+
+impl Store {
+    pub fn start(
+        context: egui::Context,
+        folders: Folders,
+        local: bool,
+        find: fn() -> Option<Ewiz>,
+    ) -> Self {
+        let (send, events) = mpsc::channel();
+        let sender = Sender { send, context };
+        let queue = sender.queue(find, folders.cache.clone(), local);
+        let addresses = settings::load(&folders.config, local);
+        let mut store = Self {
+            folders,
+            local,
+            target: library::current_target(),
+            find,
+            sender,
+            events,
+            queue,
+            addresses,
+            fetched: HashMap::new(),
+            run: 0,
+            loading: HashSet::new(),
+            apps: Vec::new(),
+            engine: Engine::Looking,
+            ewiz: None,
+            installed: HashMap::new(),
+            list_problem: None,
+            tasks: HashMap::new(),
+            errors: HashMap::new(),
+            icons: HashMap::new(),
+            page: Page::Discover,
+            shown: None,
+            query: String::new(),
+            selected: 0,
+            focus_row: false,
+            focus_search: false,
+            dialog: None,
+            typed_address: String::new(),
+            address_problem: None,
+        };
+        store.refresh();
+        store
+    }
+
+    /// The only time StoreWiz goes to the network by itself: when it opens and
+    /// on Refresh.
+    pub fn refresh(&mut self) {
+        self.run += 1;
+        self.loading = self.addresses.iter().cloned().collect();
+        self.icons.retain(|_, texture| texture.is_some());
+        let (run, local) = (self.run, self.local);
+        for url in self.addresses.clone() {
+            let cache = self.folders.cache.clone();
+            self.sender.spawn(move |sender| {
+                let fetched = jobs::read_library(&cache, &url, local);
+                sender.post(Message::Library { run, url, fetched });
+            });
+        }
+        self.ask_installed();
+    }
+
+    pub fn ask_installed(&self) {
+        let find = self.find;
+        self.sender
+            .spawn(move |sender| sender.post(jobs::installed(find())));
+    }
+
+    fn poll(&mut self, context: &egui::Context) {
+        while let Ok(message) = self.events.try_recv() {
+            match message {
+                Message::Library { run, url, fetched } => {
+                    if run == self.run {
+                        self.loading.remove(&url);
+                        self.fetched.insert(url, fetched);
+                        self.join();
+                    }
+                }
+                Message::Icon { sha256, picture } => {
+                    let texture = picture.map(|picture| {
+                        let image =
+                            egui::ColorImage::from_rgba_unmultiplied(picture.size, &picture.rgba);
+                        context.load_texture(&sha256, image, egui::TextureOptions::LINEAR)
+                    });
+                    self.icons.insert(sha256, texture);
+                }
+                Message::Installed(list, ewiz) => {
+                    self.engine = if ewiz.is_some() {
+                        Engine::Here
+                    } else {
+                        Engine::Missing
+                    };
+                    self.ewiz = ewiz;
+                    match list {
+                        Some(Ok(list)) => {
+                            self.list_problem = None;
+                            self.installed = list
+                                .into_iter()
+                                .map(|app| (app.info.id.clone(), app))
+                                .collect();
+                        }
+                        Some(Err(problem)) => self.list_problem = Some(problem),
+                        None => self.installed.clear(),
+                    }
+                }
+                Message::Finished { id, result } => {
+                    self.tasks.remove(&id);
+                    if let Err(Failure::Message(message)) = result {
+                        self.errors.insert(id, message);
+                    }
+                }
+                Message::Opened { id, result } => {
+                    if let Err(message) = result {
+                        self.errors.insert(id, message);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Puts the libraries together in the order of the list and asks for the
+    /// icons that are not there yet.
+    fn join(&mut self) {
+        self.apps = library::join(
+            self.addresses
+                .iter()
+                .filter_map(|url| self.fetched.get(url)?.library.as_ref()),
+        );
+        let wanted: Vec<library::Icon> = self
+            .apps
+            .iter()
+            .filter_map(|app| app.icon.clone())
+            .filter(|icon| !self.icons.contains_key(&icon.sha256))
+            .collect();
+        for icon in &wanted {
+            self.icons.insert(icon.sha256.clone(), None);
+        }
+        if !wanted.is_empty() {
+            let (cache, local) = (self.folders.cache.clone(), self.local);
+            self.sender.spawn(move |sender| {
+                for icon in wanted {
+                    let picture = jobs::read_icon(&cache, &icon, local);
+                    let sha256 = icon.sha256;
+                    sender.post(Message::Icon { sha256, picture });
+                }
+            });
+        }
+        if let Page::Category(category) = self.page
+            && !self.has_category(category)
+        {
+            self.page = Page::Discover;
+        }
+    }
+
+    fn has_category(&self, category: &str) -> bool {
+        self.apps
+            .iter()
+            .any(|app| app.categories.iter().any(|c| c == category))
+    }
+
+    pub fn app(&self, id: &str) -> Option<&App> {
+        self.apps.iter().find(|app| app.id == id)
+    }
+
+    /// The app's name, also when no library lists it.
+    fn name(&self, id: &str) -> String {
+        self.app(id)
+            .map(|app| app.name.clone())
+            .or_else(|| {
+                let info = &self.installed.get(id)?.info;
+                (!info.name.is_empty()).then(|| info.name.clone())
+            })
+            .unwrap_or_else(|| id.to_owned())
+    }
+
+    fn icon(&self, app: Option<&App>) -> Option<&TextureHandle> {
+        self.icons.get(&app?.icon.as_ref()?.sha256)?.as_ref()
+    }
+
+    fn package(&self, id: &str) -> Option<&Package> {
+        self.app(id)?.package(&self.target)
+    }
+
+    pub fn state(&self, id: &str) -> State {
+        if self.tasks.contains_key(id) {
+            return State::Busy;
+        }
+        let app = self.app(id);
+        let usable = app.is_some_and(|app| app.package(&self.target).is_some());
+        match self.installed.get(id) {
+            Some(installed) => {
+                if usable && app.is_some_and(|app| app.newer_than(&installed.info.version)) {
+                    State::Update
+                } else {
+                    State::Open
+                }
+            }
+            None if usable => State::Install,
+            None => State::Elsewhere,
+        }
+    }
+
+    pub fn updates(&self) -> Vec<String> {
+        self.apps
+            .iter()
+            .filter(|app| self.installed.contains_key(&app.id))
+            .filter(|app| {
+                app.package(&self.target).is_some()
+                    && app.newer_than(&self.installed[&app.id].info.version)
+            })
+            .map(|app| app.id.clone())
+            .collect()
+    }
+
+    /// The ids on the page, in the order they are listed.
+    pub fn rows(&self) -> Vec<String> {
+        let ids = |wanted: &dyn Fn(&App) -> bool| {
+            self.apps
+                .iter()
+                .filter(|app| wanted(app))
+                .map(|app| app.id.clone())
+                .collect::<Vec<_>>()
+        };
+        if !self.query.trim().is_empty() {
+            let mut found: Vec<(u8, usize)> = self
+                .apps
+                .iter()
+                .enumerate()
+                .filter_map(|(at, app)| Some((library::rank(app, &self.query)?, at)))
+                .collect();
+            found.sort();
+            return found
+                .into_iter()
+                .map(|(_, at)| self.apps[at].id.clone())
+                .collect();
+        }
+        match self.page {
+            Page::Discover => ids(&|_| true),
+            Page::Category(category) => ids(&|app| app.categories.iter().any(|c| c == category)),
+            Page::Installed => {
+                let mut list: Vec<String> = self.installed.keys().cloned().collect();
+                list.sort_by_cached_key(|id| (self.name(id).to_lowercase(), id.clone()));
+                list
+            }
+            Page::Updates => self.updates(),
+            Page::Libraries => Vec::new(),
+        }
+    }
+
+    pub fn go(&mut self, page: Page) {
+        self.page = page;
+        self.shown = None;
+        self.query.clear();
+        self.selected = 0;
+    }
+
+    /// The main button.
+    pub fn press(&mut self, id: &str) {
+        match self.state(id) {
+            State::Install => self.dialog = Some(Dialog::Install(id.to_owned())),
+            State::Update => self.update(vec![id.to_owned()]),
+            State::Open => self.open(id),
+            State::Busy | State::Elsewhere => {}
+        }
+    }
+
+    /// Updates that have to remove the old copy are asked about first.
+    pub fn update(&mut self, ids: Vec<String>) {
+        let unsigned = ids.iter().any(|id| {
+            self.installed
+                .get(id)
+                .is_some_and(|app| app.info.signer.is_none())
+        });
+        if unsigned {
+            self.dialog = Some(Dialog::Update(ids));
+        } else {
+            for id in ids {
+                self.install(&id);
+            }
+        }
+    }
+
+    /// Carries out what the person agreed to.
+    pub fn agree(&mut self, dialog: Dialog) {
+        match dialog {
+            Dialog::Install(id) => self.install(&id),
+            Dialog::Update(ids) => {
+                for id in ids {
+                    self.install(&id);
+                }
+            }
+            Dialog::Remove(id) => self.start_task(&id, Action::Remove),
+        }
+    }
+
+    fn install(&mut self, id: &str) {
+        let Some(app) = self.app(id) else { return };
+        let Some(package) = app.package(&self.target) else {
+            return;
+        };
+        let action = Action::Install {
+            package: package.clone(),
+            version: app.version.clone(),
+            replace: self.installed.get(id).cloned(),
+        };
+        self.start_task(id, action);
+    }
+
+    fn start_task(&mut self, id: &str, action: Action) {
+        if self.tasks.contains_key(id) {
+            return;
+        }
+        self.errors.remove(id);
+        let control = Arc::new(Control::default());
+        let task = Task {
+            id: id.to_owned(),
+            action: action.clone(),
+            control: control.clone(),
+        };
+        if self.queue.send(task).is_ok() {
+            self.tasks.insert(id.to_owned(), (action, control));
+        }
+    }
+
+    pub fn cancel(&mut self, id: &str) {
+        if let Some((_, control)) = self.tasks.get(id) {
+            control.cancel.store(true, Ordering::Relaxed);
+            // A task that has not started yet leaves the list at once.
+            if control.stage() == jobs::Stage::Waiting {
+                self.tasks.remove(id);
+            }
+        }
+    }
+
+    fn open(&mut self, id: &str) {
+        let (Some(ewiz), Some(app)) = (self.ewiz.clone(), self.installed.get(id)) else {
+            return;
+        };
+        self.errors.remove(id);
+        let (id, path) = (id.to_owned(), app.path.clone());
+        self.sender.spawn(move |sender| {
+            let result = ewiz.open(&path);
+            sender.post(Message::Opened { id, result });
+        });
+    }
+
+    pub fn add_library(&mut self) {
+        match settings::add(&mut self.addresses, &self.typed_address, self.local) {
+            Ok(()) => {
+                self.typed_address.clear();
+                self.address_problem = settings::save(&self.folders.config, &self.addresses).err();
+                self.refresh();
+            }
+            Err(problem) => self.address_problem = Some(problem),
+        }
+    }
+
+    pub fn remove_library(&mut self, url: &str) {
+        self.addresses.retain(|known| known != url);
+        self.address_problem = settings::save(&self.folders.config, &self.addresses).err();
+        self.fetched.remove(url);
+        self.loading.remove(url);
+        self.join();
+    }
+
+    pub fn restore_library(&mut self) {
+        self.addresses
+            .insert(0, settings::STANDARD_LIBRARY.to_owned());
+        self.address_problem = settings::save(&self.folders.config, &self.addresses).err();
+        self.refresh();
+    }
+}
+
+impl eframe::App for Store {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.poll(ui.ctx());
+        self.render(ui);
+    }
+}

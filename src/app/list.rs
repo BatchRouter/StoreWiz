@@ -1,0 +1,269 @@
+//! The list of apps.
+
+use eframe::egui::{
+    self, Align, CornerRadius, Key, Layout, Rect, Sense, Stroke, StrokeKind, Ui, UiBuilder,
+    WidgetInfo, WidgetType, pos2, text::CCursor, text::CCursorRange, vec2,
+};
+use wiz_ui::{Button, Icon};
+
+use super::view::search_id;
+use super::{Page, State, Store, parts};
+use crate::library::CATEGORIES;
+
+const ROW: f32 = 64.0;
+const ACTION: f32 = 100.0;
+
+impl Store {
+    fn title(&self) -> &'static str {
+        if !self.query.trim().is_empty() {
+            return "Search results";
+        }
+        match self.page {
+            Page::Discover => "Discover",
+            Page::Category(key) => CATEGORIES
+                .iter()
+                .find(|(k, _)| *k == key)
+                .map_or("Apps", |(_, name)| name),
+            Page::Installed => "Installed",
+            Page::Updates => "Updates",
+            Page::Libraries => "Libraries",
+        }
+    }
+
+    pub(super) fn search_field(&mut self, ui: &mut Ui) {
+        let field = wiz_ui::text_edit(ui, &mut self.query)
+            .id(search_id())
+            .hint_text("Search apps")
+            .desired_width(f32::INFINITY);
+        let response = ui.add(field);
+        response.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, "Search apps"));
+        if std::mem::take(&mut self.focus_search) {
+            response.request_focus();
+            let end = CCursorRange::one(CCursor::new(self.query.chars().count()));
+            let mut state =
+                egui::text_edit::TextEditState::load(ui.ctx(), search_id()).unwrap_or_default();
+            state.cursor.set_char_range(Some(end));
+            state.store(ui.ctx(), search_id());
+        }
+        if response.changed() {
+            self.selected = 0;
+        }
+        if response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+            self.shown = self.rows().get(self.selected).cloned();
+        }
+    }
+
+    pub(super) fn listing(&mut self, ui: &mut Ui) {
+        self.search_field(ui);
+        ui.add_space(8.0);
+        let rows = self.rows();
+        ui.horizontal(|ui| {
+            ui.set_min_height(wiz_ui::CONTROL_HEIGHT);
+            parts::heading(ui, self.title());
+            if self.page == Page::Updates && self.query.is_empty() && rows.len() > 1 {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui
+                        .add(Button::primary(Icon::Extract, "Update all"))
+                        .clicked()
+                    {
+                        self.update(rows.clone());
+                    }
+                });
+            }
+        });
+        self.notes(ui);
+        ui.add_space(4.0);
+        if rows.is_empty() {
+            self.empty(ui);
+            return;
+        }
+        self.selected = self.selected.min(rows.len() - 1);
+        egui::ScrollArea::vertical()
+            .id_salt((self.title(), "rows"))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
+                for (at, id) in rows.iter().enumerate() {
+                    self.row(ui, at, id);
+                }
+            });
+    }
+
+    /// What is wrong or still coming.
+    fn notes(&mut self, ui: &mut Ui) {
+        if !self.loading.is_empty() && !self.apps.is_empty() {
+            ui.label(parts::muted(ui, "Refreshing the list."));
+        }
+        let mut seen = Vec::new();
+        for url in &self.addresses {
+            if let Some(note) = self.fetched.get(url).and_then(|f| f.note.as_ref())
+                && !seen.contains(&note)
+            {
+                seen.push(note);
+                parts::warning(ui, note);
+            }
+        }
+        if let Some(problem) = &self.list_problem {
+            parts::warning(ui, problem);
+        }
+    }
+
+    fn empty(&mut self, ui: &mut Ui) {
+        let loading = !self.loading.is_empty();
+        let text = if !self.query.trim().is_empty() {
+            "Nothing matches. Try fewer or other words."
+        } else {
+            match self.page {
+                Page::Installed => "Apps you install show up here.",
+                Page::Updates => "Everything is up to date.",
+                _ if loading => "Getting the list of apps.",
+                _ if self.addresses.is_empty() => "Add a library to see apps.",
+                _ => "No apps yet. Check your connection, then press Refresh.",
+            }
+        };
+        parts::centered(ui, 300.0, |ui| {
+            if loading {
+                ui.spinner();
+                ui.add_space(8.0);
+            }
+            ui.label(parts::muted(ui, text));
+        });
+    }
+
+    fn row(&mut self, ui: &mut Ui, at: usize, id: &str) {
+        let palette = wiz_ui::palette(ui.ctx());
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
+        let row_id = egui::Id::new(("storewiz-row", id));
+        let response = ui.interact(rect, row_id, Sense::click());
+        let name = self.name(id);
+        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &name));
+        if at == self.selected && std::mem::take(&mut self.focus_row) {
+            response.request_focus();
+            response.scroll_to_me(None);
+            // The next frame is when egui lets the row keep the arrow keys.
+            ui.ctx().request_repaint();
+        }
+        if response.has_focus() {
+            self.selected = at;
+            // Up and down move through the list here, not from widget to widget.
+            ui.memory_mut(|m| {
+                let filter = egui::EventFilter {
+                    vertical_arrows: true,
+                    escape: true,
+                    ..Default::default()
+                };
+                m.set_focus_lock_filter(row_id, filter);
+            });
+        }
+        if ui.is_rect_visible(rect) {
+            let fill = if ui.rect_contains_pointer(rect) {
+                palette.hover
+            } else {
+                palette.surface
+            };
+            let stroke = if response.has_focus() {
+                Stroke::new(1.5_f32, palette.accent)
+            } else {
+                Stroke::NONE
+            };
+            ui.painter().rect(
+                rect,
+                CornerRadius::same(8),
+                fill,
+                stroke,
+                StrokeKind::Inside,
+            );
+        }
+        let icon = Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2(40.0, 40.0));
+        parts::icon(ui, icon, self.icon(self.app(id)));
+        let text = Rect::from_min_max(
+            pos2(icon.right() + 12.0, rect.top() + 12.0),
+            pos2(rect.right() - ACTION - 20.0, rect.bottom() - 8.0),
+        );
+        let mut words = ui.new_child(UiBuilder::new().max_rect(text));
+        words.spacing_mut().item_spacing.y = 2.0;
+        words.style_mut().interaction.selectable_labels = false;
+        parts::one_line(&mut words, parts::strong(ui, &name));
+        if let Some((_, control)) = self.tasks.get(id) {
+            let (line, part) = parts::progress(control, self.package(id).map(|p| p.size));
+            parts::one_line(&mut words, parts::muted(ui, &line));
+            if let Some(part) = part {
+                let bar = Rect::from_min_size(
+                    pos2(text.left(), rect.bottom() - 7.0),
+                    vec2(text.width(), 3.0),
+                );
+                parts::bar(ui, bar, part);
+            }
+        } else if let Some(error) = self.errors.get(id) {
+            parts::warning(&mut words, error);
+        } else {
+            let line = self.line(id);
+            parts::one_line(&mut words, parts::muted(ui, &line));
+        }
+        let action = Rect::from_min_size(
+            pos2(rect.right() - ACTION - 10.0, rect.center().y - 16.0),
+            vec2(ACTION, wiz_ui::CONTROL_HEIGHT),
+        );
+        let mut side = ui.new_child(
+            UiBuilder::new()
+                .max_rect(action)
+                .layout(Layout::right_to_left(Align::Center)),
+        );
+        self.action(&mut side, id, false);
+        if response.clicked() {
+            self.selected = at;
+            self.shown = Some(id.to_owned());
+        }
+    }
+
+    /// The second line of a row.
+    fn line(&self, id: &str) -> String {
+        let Some(app) = self.app(id) else {
+            let version = &self.installed[id].info.version;
+            return format!("Version {version}. Not in your libraries.");
+        };
+        match (self.state(id), self.page, self.installed.get(id)) {
+            (State::Update, Page::Updates, Some(old)) => {
+                format!("{} to {}", old.info.version, app.version)
+            }
+            (State::Elsewhere, ..) => format!("Only for {}.", app.computers()),
+            _ => app.summary.clone(),
+        }
+    }
+
+    /// The main button of an app: Install, Update, Open or Cancel.
+    pub(super) fn action(&mut self, ui: &mut Ui, id: &str, large: bool) {
+        let name = self.name(id);
+        let (button, label) = match self.state(id) {
+            State::Busy => {
+                let cancellable = self.tasks.get(id).is_some_and(|(_, control)| {
+                    use crate::jobs::Stage;
+                    matches!(control.stage(), Stage::Waiting | Stage::Downloading)
+                });
+                if !cancellable {
+                    ui.add(egui::Spinner::new().size(18.0));
+                    return;
+                }
+                (Button::secondary(Icon::Close, "Cancel"), "Cancel")
+            }
+            State::Install => (Button::primary(Icon::Extract, "Install"), "Install"),
+            State::Update => (Button::primary(Icon::Refresh, "Update"), "Update"),
+            State::Open => (Button::secondary(Icon::Open, "Open"), "Open"),
+            State::Elsewhere => {
+                if !large {
+                    ui.label(parts::muted(ui, "Unavailable"));
+                }
+                return;
+            }
+        };
+        let response = ui.add(button);
+        let spoken = format!("{label} {name}");
+        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &spoken));
+        if response.clicked() {
+            match label {
+                "Cancel" => self.cancel(id),
+                _ => self.press(id),
+            }
+        }
+    }
+}

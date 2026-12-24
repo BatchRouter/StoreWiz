@@ -1,0 +1,382 @@
+//! Work that happens off the window's thread: reading libraries and icons, and
+//! one queue that installs, updates and removes one app at a time.
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::{Instant, SystemTime};
+
+use crate::exewiz::{Ewiz, Installed, refused_replacement};
+use crate::library::{self, Library, Package};
+use crate::net::{self, Failure};
+
+/// What reading one library gave. Both can be there: a saved copy and why it
+/// is not a fresh one.
+#[derive(Debug, Default)]
+pub struct Fetched {
+    pub library: Option<Library>,
+    pub note: Option<String>,
+}
+
+/// An icon ready for the screen.
+pub struct Picture {
+    pub size: [usize; 2],
+    pub rgba: Vec<u8>,
+}
+
+pub fn age(seconds: u64) -> String {
+    let (amount, unit) = match seconds {
+        0..3600 => return "less than an hour ago".to_owned(),
+        3600..86_400 => (seconds / 3600, "hour"),
+        _ => (seconds / 86_400, "day"),
+    };
+    let plural = if amount == 1 { "" } else { "s" };
+    format!("{amount} {unit}{plural} ago")
+}
+
+/// Fetches a library. A good copy is saved, and used when the next fetch fails.
+pub fn read_library(cache: &Path, url: &str, local: bool) -> Fetched {
+    let saved = cache
+        .join("libraries")
+        .join(format!("{}.json", net::sha256(url.as_bytes())));
+    let fresh = net::fetch(url, local, library::MAX_INDEX).map_err(|failure| match failure {
+        Failure::Cancelled => "Stopped.".to_owned(),
+        Failure::Message(message) => message,
+    });
+    let fresh = fresh.and_then(|bytes| {
+        let library = library::parse(&bytes, url, local).map_err(|p| p.to_string())?;
+        Ok((bytes, library))
+    });
+    match fresh {
+        Ok((bytes, library)) => {
+            // Without a saved copy StoreWiz still works, only not offline.
+            let _ = store(&saved, &bytes);
+            Fetched {
+                library: Some(library),
+                note: None,
+            }
+        }
+        Err(problem) => {
+            let copy = std::fs::read(&saved)
+                .ok()
+                .and_then(|bytes| library::parse(&bytes, url, local).ok());
+            let Some(copy) = copy else {
+                return Fetched {
+                    library: None,
+                    note: Some(problem),
+                };
+            };
+            let old = std::fs::metadata(&saved)
+                .and_then(|meta| meta.modified())
+                .ok()
+                .and_then(|then| SystemTime::now().duration_since(then).ok())
+                .map_or(0, |passed| passed.as_secs());
+            Fetched {
+                note: Some(format!("{problem} Showing the list saved {}.", age(old))),
+                library: Some(copy),
+            }
+        }
+    }
+}
+
+fn store(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let folder = path.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
+    std::fs::create_dir_all(folder)?;
+    let temporary = path.with_extension("new");
+    std::fs::write(&temporary, bytes)?;
+    std::fs::rename(temporary, path)
+}
+
+/// An icon from the cache, or else from its library.
+pub fn read_icon(cache: &Path, icon: &library::Icon, local: bool) -> Option<Picture> {
+    let saved = cache.join("icons").join(format!("{}.png", icon.sha256));
+    let right = |bytes: &[u8]| bytes.len() as u64 == icon.size && net::sha256(bytes) == icon.sha256;
+    let bytes = match std::fs::read(&saved) {
+        Ok(bytes) if right(&bytes) => bytes,
+        _ => {
+            let bytes = net::fetch(&icon.url, local, icon.size).ok()?;
+            if !right(&bytes) {
+                return None;
+            }
+            let _ = store(&saved, &bytes);
+            bytes
+        }
+    };
+    decode(&bytes)
+}
+
+/// Reads a small PNG. Anything large is refused before room is made for it.
+pub fn decode(bytes: &[u8]) -> Option<Picture> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    decoder.set_transformations(
+        png::Transformations::normalize_to_color8() | png::Transformations::ALPHA,
+    );
+    let mut reader = decoder.read_info().ok()?;
+    let (width, height) = (reader.info().width, reader.info().height);
+    if width == 0 || height == 0 || width > 512 || height > 512 {
+        return None;
+    }
+    let mut buffer = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut buffer).ok()?;
+    buffer.truncate(info.buffer_size());
+    let rgba = match info.color_type {
+        png::ColorType::Rgba => buffer,
+        png::ColorType::GrayscaleAlpha => buffer
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .flat_map(|&[gray, alpha]| [gray, gray, gray, alpha])
+            .collect(),
+        _ => return None,
+    };
+    Some(Picture {
+        size: [width as usize, height as usize],
+        rgba,
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    Waiting,
+    Downloading,
+    Checking,
+    Installing,
+    Removing,
+}
+
+/// What the window can see of a running task, and its Cancel switch.
+#[derive(Default)]
+pub struct Control {
+    pub cancel: AtomicBool,
+    stage: AtomicU8,
+    pub done: AtomicU64,
+    started: Mutex<Option<Instant>>,
+}
+
+impl Control {
+    pub fn stage(&self) -> Stage {
+        match self.stage.load(Ordering::Relaxed) {
+            1 => Stage::Downloading,
+            2 => Stage::Checking,
+            3 => Stage::Installing,
+            4 => Stage::Removing,
+            _ => Stage::Waiting,
+        }
+    }
+
+    pub fn set(&self, stage: Stage) {
+        if stage == Stage::Downloading {
+            *self.started.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+        }
+        self.stage.store(stage as u8, Ordering::Relaxed);
+    }
+
+    /// Seconds since the download started.
+    pub fn seconds(&self) -> f64 {
+        self.started
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .map_or(0.0, |then| then.elapsed().as_secs_f64())
+    }
+}
+
+// There are only a few of these at a time, so their size does not matter.
+#[derive(Clone, Debug)]
+#[allow(clippy::large_enum_variant)]
+pub enum Action {
+    Install {
+        package: Package,
+        version: semver::Version,
+        /// The copy that is installed now, for an update. The person has agreed
+        /// that it may be removed first.
+        replace: Option<Installed>,
+    },
+    Remove,
+}
+
+pub struct Task {
+    pub id: String,
+    pub action: Action,
+    pub control: Arc<Control>,
+}
+
+/// Runs one task to its end.
+pub fn perform(task: &Task, ewiz: &Ewiz, cache: &Path, local: bool) -> Result<(), Failure> {
+    let control = &task.control;
+    if control.cancel.load(Ordering::Relaxed) {
+        return Err(Failure::Cancelled);
+    }
+    let Action::Install {
+        package,
+        version,
+        replace,
+    } = &task.action
+    else {
+        control.set(Stage::Removing);
+        return ewiz.remove(&task.id).map_err(Failure::Message);
+    };
+    let folder = cache.join("downloads");
+    std::fs::create_dir_all(&folder)
+        .map_err(|_| "Could not save the download. Check the free space on this disk.")?;
+    let part = folder.join(format!("{}.part", package.sha256));
+    // ExeWiz only installs a file with a package's ending.
+    let file = folder.join(format!("{}.ewz", package.sha256));
+    let outcome = fetch_package(task, package, &part, &file, local).and_then(|()| {
+        control.set(Stage::Checking);
+        let found = ewiz.inspect(&file).map_err(Failure::Message)?;
+        let same = semver::Version::parse(&found.version).is_ok_and(|v| v == *version);
+        if found.id != task.id || !same {
+            return Err(
+                "This file is not the app the library lists, so it was deleted. Tell the library's keeper."
+                    .into(),
+            );
+        }
+        control.set(Stage::Installing);
+        install(ewiz, &task.id, &file, replace.as_ref(), &folder)
+    });
+    let _ = std::fs::remove_file(&part);
+    let _ = std::fs::remove_file(&file);
+    outcome
+}
+
+fn fetch_package(
+    task: &Task,
+    package: &Package,
+    part: &Path,
+    file: &Path,
+    local: bool,
+) -> Result<(), Failure> {
+    let control = &task.control;
+    control.done.store(0, Ordering::Relaxed);
+    control.set(Stage::Downloading);
+    let mut out = std::fs::File::create(part)
+        .map_err(|_| "Could not save the download. Check the free space on this disk.")?;
+    let (size, sha256) = net::download(
+        &package.url,
+        local,
+        package.size,
+        &mut out,
+        &control.cancel,
+        &|done| control.done.store(done, Ordering::Relaxed),
+    )?;
+    drop(out);
+    if size != package.size || sha256 != package.sha256 {
+        return Err(
+            "The download does not match the library, so it was deleted. Try again.".into(),
+        );
+    }
+    std::fs::rename(part, file)
+        .map_err(|_| "Could not save the download. Check the free space on this disk.".into())
+}
+
+/// ExeWiz does not put a package over an unsigned copy. Then the old copy is
+/// removed first, and put back when the new one does not install.
+fn install(
+    ewiz: &Ewiz,
+    id: &str,
+    file: &Path,
+    replace: Option<&Installed>,
+    folder: &Path,
+) -> Result<(), Failure> {
+    let refusal = match ewiz.install(file) {
+        Ok(()) => return Ok(()),
+        Err(refusal) => refusal,
+    };
+    // A signed copy has a publisher to protect. ExeWiz's answer stands.
+    let Some(old) =
+        replace.filter(|old| old.info.signer.is_none() && refused_replacement(&refusal))
+    else {
+        return Err(Failure::Message(refusal));
+    };
+    let kept: PathBuf = folder.join(format!("previous-{}.ewiz", net::sha256(id.as_bytes())));
+    std::fs::copy(&old.path, &kept)
+        .map_err(|_| "Could not keep a copy of the old version, so nothing was changed.")?;
+    let outcome = match ewiz.remove(id) {
+        Err(error) => Err(Failure::Message(error)),
+        Ok(()) => ewiz.install(file).map_err(|error| {
+            Failure::Message(if ewiz.install(&kept).is_ok() {
+                format!("{error} The old version was put back.")
+            } else {
+                format!("{error} The old version could not be put back. Install the app again.")
+            })
+        }),
+    };
+    let _ = std::fs::remove_file(&kept);
+    outcome
+}
+
+pub enum Message {
+    Library {
+        run: u64,
+        url: String,
+        fetched: Fetched,
+    },
+    Icon {
+        sha256: String,
+        picture: Option<Picture>,
+    },
+    /// `None`: ExeWiz is not on this computer.
+    Installed(Option<Result<Vec<Installed>, String>>, Option<Ewiz>),
+    Finished {
+        id: String,
+        result: Result<(), Failure>,
+    },
+    Opened {
+        id: String,
+        result: Result<(), String>,
+    },
+}
+
+/// Starts threads and collects what they send.
+#[derive(Clone)]
+pub struct Sender {
+    pub send: mpsc::Sender<Message>,
+    pub context: eframe::egui::Context,
+}
+
+impl Sender {
+    pub fn post(&self, message: Message) {
+        if self.send.send(message).is_ok() {
+            self.context.request_repaint();
+        }
+    }
+
+    pub fn spawn(&self, work: impl FnOnce(Sender) + Send + 'static) {
+        let sender = self.clone();
+        std::thread::spawn(move || work(sender));
+    }
+
+    /// The thread that runs tasks in the order they arrive.
+    pub fn queue(
+        &self,
+        find: impl Fn() -> Option<Ewiz> + Send + 'static,
+        cache: PathBuf,
+        local: bool,
+    ) -> mpsc::Sender<Task> {
+        let (tasks, waiting) = mpsc::channel::<Task>();
+        self.spawn(move |sender| {
+            while let Ok(task) = waiting.recv() {
+                let ewiz = find();
+                let result = match &ewiz {
+                    Some(ewiz) => perform(&task, ewiz, &cache, local),
+                    None => Err("ExeWiz is missing. Install ExeWiz and try again.".into()),
+                };
+                // The new list goes first, so the window never shows old state.
+                sender.post(installed(ewiz));
+                sender.post(Message::Finished {
+                    id: task.id,
+                    result,
+                });
+            }
+        });
+        tasks
+    }
+}
+
+pub fn installed(ewiz: Option<Ewiz>) -> Message {
+    Message::Installed(ewiz.as_ref().map(Ewiz::list), ewiz)
+}
+
+#[cfg(all(test, unix))]
+mod tests;

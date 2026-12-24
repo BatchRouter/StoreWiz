@@ -1,0 +1,202 @@
+use super::*;
+use crate::exewiz::tests::fake;
+use std::io::{Read, Write};
+use std::net::TcpListener;
+
+/// Serves the files of `folder`.
+fn serve(folder: PathBuf) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut request = [0; 2048];
+            let read = stream.read(&mut request).unwrap_or(0);
+            let text = String::from_utf8_lossy(&request[..read]);
+            let name = text
+                .split(' ')
+                .nth(1)
+                .unwrap_or("/")
+                .trim_start_matches('/');
+            let reply = match std::fs::read(folder.join(name)) {
+                Ok(body) => {
+                    let head = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    [head.into_bytes(), body].concat()
+                }
+                Err(_) => {
+                    b"HTTP/1.1 404 No\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec()
+                }
+            };
+            let _ = stream.write_all(&reply);
+        }
+    });
+    base
+}
+
+struct Setup {
+    folder: tempfile::TempDir,
+    base: String,
+    ewiz: Ewiz,
+}
+
+impl Setup {
+    fn new() -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let web = folder.path().join("web");
+        std::fs::create_dir_all(&web).unwrap();
+        Self {
+            base: serve(web),
+            ewiz: fake(folder.path()),
+            folder,
+        }
+    }
+
+    fn package(&self, name: &str, content: &str) -> Package {
+        std::fs::write(self.folder.path().join("web").join(name), content).unwrap();
+        Package {
+            targets: vec!["any".into()],
+            url: format!("{}/{name}", self.base),
+            size: content.len() as u64,
+            sha256: net::sha256(content.as_bytes()),
+        }
+    }
+
+    fn run(
+        &self,
+        package: Package,
+        version: &str,
+        replace: Option<Installed>,
+    ) -> Result<(), Failure> {
+        let task = Task {
+            id: "org.example.a".into(),
+            action: Action::Install {
+                package,
+                version: version.parse().unwrap(),
+                replace,
+            },
+            control: Arc::default(),
+        };
+        let cache = self.folder.path().join("cache");
+        let result = perform(&task, &self.ewiz, &cache, true);
+        // Nothing downloaded is left behind.
+        let left = std::fs::read_dir(cache.join("downloads")).unwrap().count();
+        assert_eq!(left, 0);
+        result
+    }
+
+    fn version(&self) -> Option<String> {
+        self.ewiz
+            .list()
+            .unwrap()
+            .first()
+            .map(|a| a.info.version.clone())
+    }
+}
+
+fn said(result: Result<(), Failure>) -> String {
+    match result {
+        Err(Failure::Message(message)) => message,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn installs_after_checking() {
+    let setup = Setup::new();
+    let package = setup.package("a.ewz", "org.example.a 1.0.0\n");
+    setup.run(package, "1.0.0", None).unwrap();
+    assert_eq!(setup.version().as_deref(), Some("1.0.0"));
+}
+
+#[test]
+fn a_wrong_download_is_never_installed() {
+    let setup = Setup::new();
+    let mut package = setup.package("a.ewz", "org.example.a 1.0.0\n");
+    package.sha256 = "0".repeat(64);
+    assert!(said(setup.run(package, "1.0.0", None)).contains("does not match"));
+    let mut short = setup.package("a.ewz", "org.example.a 1.0.0\n");
+    short.size += 1;
+    assert!(said(setup.run(short, "1.0.0", None)).contains("does not match"));
+    let other = setup.package("b.ewz", "org.example.other 1.0.0\n");
+    assert!(said(setup.run(other, "1.0.0", None)).contains("not the app"));
+    let older = setup.package("c.ewz", "org.example.a 0.9.0\n");
+    assert!(said(setup.run(older, "1.0.0", None)).contains("not the app"));
+    assert_eq!(setup.version(), None);
+}
+
+#[test]
+fn an_unsigned_copy_is_replaced_and_put_back_when_that_fails() {
+    let setup = Setup::new();
+    let first = setup.package("a.ewz", "org.example.a 1.0.0\n");
+    setup.run(first, "1.0.0", None).unwrap();
+    let old = setup.ewiz.list().unwrap().remove(0);
+    let broken = setup.package("b.ewz", "org.example.a 2.0.0-broken\n");
+    let message = said(setup.run(broken, "2.0.0-broken", Some(old.clone())));
+    assert_eq!(message, "It broke. The old version was put back.");
+    assert_eq!(setup.version().as_deref(), Some("1.0.0"));
+    let next = setup.package("c.ewz", "org.example.a 1.1.0\n");
+    // Without the person's agreement nothing is removed.
+    assert!(said(setup.run(next.clone(), "1.1.0", None)).contains("cannot replace"));
+    let mut signed = old.clone();
+    signed.info.signer = Some("abc".into());
+    assert!(said(setup.run(next.clone(), "1.1.0", Some(signed))).contains("cannot replace"));
+    assert_eq!(setup.version().as_deref(), Some("1.0.0"));
+    setup.run(next, "1.1.0", Some(old)).unwrap();
+    assert_eq!(setup.version().as_deref(), Some("1.1.0"));
+}
+
+#[test]
+fn removing_and_cancelling() {
+    let setup = Setup::new();
+    let package = setup.package("a.ewz", "org.example.a 1.0.0\n");
+    setup.run(package.clone(), "1.0.0", None).unwrap();
+    let remove = Task {
+        id: "org.example.a".into(),
+        action: Action::Remove,
+        control: Arc::default(),
+    };
+    perform(&remove, &setup.ewiz, setup.folder.path(), true).unwrap();
+    assert_eq!(setup.version(), None);
+    remove.control.cancel.store(true, Ordering::Relaxed);
+    assert_eq!(
+        perform(&remove, &setup.ewiz, setup.folder.path(), true),
+        Err(Failure::Cancelled)
+    );
+}
+
+#[test]
+fn the_saved_library_is_used_without_a_connection() {
+    let setup = Setup::new();
+    let cache = setup.folder.path().join("cache");
+    let url = format!("{}/index.json", setup.base);
+    let index = setup.folder.path().join("web/index.json");
+    let nothing = read_library(&cache, &url, true);
+    assert!(nothing.library.is_none() && nothing.note.is_some());
+    std::fs::write(&index, br#"{"format":1,"name":"T","apps":[]}"#).unwrap();
+    assert!(read_library(&cache, &url, true).note.is_none());
+    std::fs::write(&index, br#"{"format":2}"#).unwrap();
+    let newer = read_library(&cache, &url, true);
+    assert_eq!(newer.library.unwrap().name, "T");
+    assert_eq!(
+        newer.note.unwrap(),
+        "This library needs a newer StoreWiz. Showing the list saved less than an hour ago."
+    );
+    std::fs::remove_file(&index).unwrap();
+    assert!(read_library(&cache, &url, true).library.is_some());
+}
+
+#[test]
+fn ages_and_icons() {
+    assert_eq!(age(5), "less than an hour ago");
+    assert_eq!(age(3600), "1 hour ago");
+    assert_eq!(age(200_000), "2 days ago");
+    assert!(decode(b"not a picture").is_none());
+    let picture = decode(include_bytes!(
+        "../../library/icons/com.batchrouter.zipwiz.png"
+    ))
+    .unwrap();
+    assert_eq!(picture.size, [128, 128]);
+    assert_eq!(picture.rgba.len(), 128 * 128 * 4);
+}
