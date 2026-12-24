@@ -49,7 +49,14 @@ print(GLib.shell_parse_argv(command)[1][0])' "$entry")" == "$program" ]]
     ewiz="$home/.local/bin/ewiz"
 fi
 [[ "$("$program" --version)" == "storewiz $version" ]]
-"$ewiz" --version
+if [[ -e "$ewiz" || "$(uname -sm)" != 'Linux aarch64' ]]; then
+    "$ewiz" --version
+else
+    # ExeWiz 0.5.1 for ARM64 needs a newer Linux than this one. StoreWiz has to say so and leave
+    # nothing behind. Remove this branch when a newer ExeWiz is out.
+    says=$(HOME="$home" "$program" --get-exewiz 2>&1) && exit 1
+    [[ "$says" == *'does not run on this computer'* ]]
+fi
 
 # A second run updates in place, and a damaged download changes nothing.
 run
