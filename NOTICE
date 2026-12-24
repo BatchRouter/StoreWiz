@@ -1,0 +1,9 @@
+StoreWiz
+Copyright (c) StoreWiz contributors
+
+StoreWiz is a BatchRouter project. https://batchrouter.com
+
+It uses the shared Wiz UI library from CoreWiz.
+https://github.com/BatchRouter/CoreWiz
+
+The programs listed in the library have their own authors and licenses.
