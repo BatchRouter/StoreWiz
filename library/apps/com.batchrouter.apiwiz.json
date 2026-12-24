@@ -1,0 +1,28 @@
+{
+  "id": "com.batchrouter.apiwiz",
+  "name": "ApiWiz",
+  "summary": "Send HTTP requests, read the responses and keep the calls you want to run again.",
+  "description": "ApiWiz is a local HTTP client for trying out web APIs. You write a request, read the response and save the calls you use often. It has a desktop window and the awz command.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/ApiWiz/",
+  "source": "https://github.com/BatchRouter/ApiWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "developer"
+  ],
+  "version": "0.2.2",
+  "released": "2026-12-23",
+  "packages": [
+    {
+      "targets": [
+        "windows-x64",
+        "linux-x64",
+        "macos-x64",
+        "macos-arm64"
+      ],
+      "url": "https://github.com/BatchRouter/ApiWiz/releases/download/v0.2.2/ApiWiz-Setup.ewz",
+      "size": 73734999,
+      "sha256": "afd3b76a0baafdbc5bb35754f3447a0b6325153df08a9c506919f858b687aca4"
+    }
+  ]
+}

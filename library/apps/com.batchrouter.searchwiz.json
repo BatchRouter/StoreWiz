@@ -1,0 +1,29 @@
+{
+  "id": "com.batchrouter.searchwiz",
+  "name": "SearchWiz",
+  "summary": "Find a file or folder by name, with an index that stays on your computer.",
+  "description": "SearchWiz finds files and folders from the few letters you remember. It keeps its index on your own computer. It has a desktop window and a command line.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/SearchWiz/",
+  "source": "https://github.com/BatchRouter/SearchWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "files",
+    "system"
+  ],
+  "version": "0.4.6",
+  "released": "2026-12-23",
+  "packages": [
+    {
+      "targets": [
+        "windows-x64",
+        "linux-x64",
+        "macos-x64",
+        "macos-arm64"
+      ],
+      "url": "https://github.com/BatchRouter/SearchWiz/releases/download/v0.4.6/SearchWiz-Setup.ewz",
+      "size": 90927357,
+      "sha256": "c9b1837fcf17beebcd24ac27ff08dfe92e4117025f7c77bc280140ad4d742dbe"
+    }
+  ]
+}

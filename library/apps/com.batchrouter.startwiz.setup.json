@@ -1,0 +1,30 @@
+{
+  "id": "com.batchrouter.startwiz.setup",
+  "name": "StartWiz",
+  "summary": "Choose several Wiz tools and install them in one go.",
+  "description": "StartWiz shows the Wiz tools and installs the ones you tick. It checks the SHA-256 digest of each download. It needs an internet connection to fetch the tools.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/StartWiz/",
+  "source": "https://github.com/BatchRouter/StartWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "system"
+  ],
+  "version": "0.2.16",
+  "released": "2026-12-23",
+  "packages": [
+    {
+      "targets": [
+        "windows-x64",
+        "windows-arm64",
+        "linux-x64",
+        "linux-arm64",
+        "macos-x64",
+        "macos-arm64"
+      ],
+      "url": "https://github.com/BatchRouter/StartWiz/releases/download/v0.2.16/StartWiz-Setup.ewz",
+      "size": 25453785,
+      "sha256": "204485f77275c9021945b855d20d1256b66ba53296f6d805e962f51fcb8c0aea"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "com.batchrouter.spacewiz",
+  "name": "SpaceWiz",
+  "summary": "See what filled your disk and follow the biggest blocks down to the files.",
+  "description": "SpaceWiz draws your disk as a live map of blocks sized by the space they use. You can open the biggest folders step by step and review what could be cleaned up. It has a desktop window and terminal commands.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/SpaceWiz/",
+  "source": "https://github.com/BatchRouter/SpaceWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "files",
+    "system"
+  ],
+  "version": "0.6.6",
+  "released": "2026-12-23",
+  "packages": [
+    {
+      "targets": [
+        "windows-x64",
+        "linux-x64",
+        "macos-x64",
+        "macos-arm64"
+      ],
+      "url": "https://github.com/BatchRouter/SpaceWiz/releases/download/v0.6.6/SpaceWiz-Setup.ewz",
+      "size": 25807712,
+      "sha256": "ab79c5132846ac52c854b77d1562d2bb41eaffbfd555e776f4fdcdd84273c58b"
+    }
+  ]
+}

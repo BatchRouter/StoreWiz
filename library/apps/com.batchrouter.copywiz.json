@@ -1,0 +1,31 @@
+{
+  "id": "com.batchrouter.copywiz",
+  "name": "CopyWiz",
+  "summary": "Copy a folder, verify every byte and see which file details made it across.",
+  "description": "CopyWiz copies files and folders and checks what arrived against the source. It shows which file metadata made it to the other side. It has a desktop window and a command line. The package carries builds for Windows, macOS and Linux.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/CopyWiz/",
+  "source": "https://github.com/BatchRouter/CopyWiz",
+  "license": "MIT OR Apache-2.0",
+  "categories": [
+    "files",
+    "system"
+  ],
+  "version": "0.5.2",
+  "released": "2026-12-23",
+  "packages": [
+    {
+      "targets": [
+        "windows-x64",
+        "windows-arm64",
+        "linux-x64",
+        "linux-arm64",
+        "macos-x64",
+        "macos-arm64"
+      ],
+      "url": "https://github.com/BatchRouter/CopyWiz/releases/download/v0.5.2/CopyWiz-Setup.ewz",
+      "size": 76436728,
+      "sha256": "6784448888556fdd364dfad3149aa34abe1b3e5e52f06aad8c59f97280d142c6"
+    }
+  ]
+}

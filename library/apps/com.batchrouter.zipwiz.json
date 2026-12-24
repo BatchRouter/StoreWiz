@@ -1,0 +1,30 @@
+{
+  "id": "com.batchrouter.zipwiz",
+  "name": "ZipWiz",
+  "summary": "Pack, browse, test and restore archives from the desktop or the command line.",
+  "description": "ZipWiz opens common archive formats and lets you look through their folders before you extract. It can create small, verified .zwz archives and estimates size and time first. It comes with a desktop window and the zwz command.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/ZipWiz/",
+  "source": "https://github.com/BatchRouter/ZipWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "files"
+  ],
+  "version": "0.3.8",
+  "released": "2026-12-24",
+  "packages": [
+    {
+      "targets": [
+        "windows-x64",
+        "windows-arm64",
+        "linux-x64",
+        "linux-arm64",
+        "macos-x64",
+        "macos-arm64"
+      ],
+      "url": "https://github.com/BatchRouter/ZipWiz/releases/download/v0.3.8/ZipWiz-Setup.ewz",
+      "size": 78782923,
+      "sha256": "6f09076887f1fe878ba6ccab65fa4fcdc1eeda67666c6c15948deffcbb2602e3"
+    }
+  ]
+}
