@@ -195,7 +195,7 @@ impl Store {
                 parts::bar(ui, bar, part);
             }
         } else if let Some(error) = self.errors.get(id) {
-            parts::warning(&mut words, error);
+            parts::short_warning(&mut words, error);
         } else {
             let line = self.line(id);
             parts::one_line(&mut words, parts::muted(ui, &line));

@@ -33,11 +33,19 @@ pub fn one_line(ui: &mut Ui, text: RichText) {
 
 /// A sentence about something that went wrong.
 pub fn warning(ui: &mut Ui, text: &str) {
+    sentence(ui, egui::Label::new(text).wrap());
+}
+
+/// The same on one line, for a row of the list.
+pub fn short_warning(ui: &mut Ui, text: &str) {
+    sentence(ui, egui::Label::new(text).truncate());
+}
+
+fn sentence(ui: &mut Ui, label: egui::Label) {
     let palette = wiz_ui::palette(ui.ctx());
     ui.horizontal(|ui| {
         icons::show(ui, Icon::Warning, 14.0, palette.accent);
-        ui.add(egui::Label::new(text).truncate())
-            .on_hover_text(text);
+        ui.add(label);
     });
 }
 
@@ -146,7 +154,9 @@ impl Store {
         };
         let mut answer = None;
         let width = (context.content_rect().width() - 64.0).min(400.0);
-        let modal = egui::Modal::new(egui::Id::new("storewiz-question")).show(context, |ui| {
+        let frame = egui::Frame::popup(&context.global_style()).inner_margin(20);
+        let question = egui::Modal::new(egui::Id::new("storewiz-question")).frame(frame);
+        let modal = question.show(context, |ui| {
             ui.set_width(width);
             let (title, yes, icon) = match &dialog {
                 Dialog::Install(id) => (
@@ -190,7 +200,11 @@ impl Store {
                 Dialog::Update(ids) => {
                     say(
                         ui,
-                        "These packages are not signed, so ExeWiz cannot replace them in place. The old copy is removed and the new one installed. Your own files stay.",
+                        if ids.len() == 1 {
+                            "This package is not signed, so ExeWiz cannot replace the copy in place. The old copy is removed and the new one installed. Your own files stay."
+                        } else {
+                            "Unsigned packages cannot be replaced in place by ExeWiz. Each old copy is removed and the new one installed. Your own files stay."
+                        },
                     );
                     if ids.len() > 1 {
                         let names: Vec<_> = ids.iter().map(|id| self.name(id)).collect();

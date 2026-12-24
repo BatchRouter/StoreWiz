@@ -16,7 +16,6 @@ impl Store {
             .id_salt("storewiz-libraries")
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.set_max_width(ui.available_width().min(640.0));
                 ui.add(
                     egui::Label::new(parts::muted(
                         ui,

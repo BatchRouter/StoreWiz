@@ -82,18 +82,18 @@ impl Store {
                 "StoreWiz installs and opens apps with ExeWiz. Install ExeWiz, then check again.",
             ));
             ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                if ui.add(Button::primary(Icon::Open, "Get ExeWiz")).clicked() {
-                    ui.ctx()
-                        .open_url(egui::OpenUrl::new_tab(crate::exewiz::DOWNLOAD_PAGE));
-                }
-                if ui
-                    .add(Button::secondary(Icon::Refresh, "Check again"))
-                    .clicked()
-                {
-                    self.refresh();
-                }
-            });
+            // One under the other, so that both sit in the middle.
+            if ui.add(Button::primary(Icon::Open, "Get ExeWiz")).clicked() {
+                ui.ctx()
+                    .open_url(egui::OpenUrl::new_tab(crate::exewiz::DOWNLOAD_PAGE));
+            }
+            ui.add_space(4.0);
+            if ui
+                .add(Button::secondary(Icon::Refresh, "Check again"))
+                .clicked()
+            {
+                self.refresh();
+            }
         });
     }
 
