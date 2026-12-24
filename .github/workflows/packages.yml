@@ -120,5 +120,6 @@ jobs:
         run: |
           (cd dist && sha256sum --check --strict SHA256SUMS)
           # A release that exists is left alone, so listed files never change.
-          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+          # "Latest" stays the newest StoreWiz, because the installers use it.
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
             --title "Packages ${TAG#packages-}" --notes "Packages listed by the StoreWiz library." dist/*

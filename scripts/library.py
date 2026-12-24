@@ -259,6 +259,7 @@ def build(out, root=ROOT):
         raise Invalid(["index.json is larger than the app reads"])
     (target / "index.json").write_bytes(data)
     (out / "index.html").write_bytes(page(index).encode())
+    shutil.copyfile(ROOT / "assets" / "storewiz.svg", out / "storewiz.svg")
 
 
 STYLE = """
@@ -269,6 +270,7 @@ body{margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(
 main{max-width:46rem;margin:0 auto;padding:2rem 1rem 3rem}
 h1{margin:0 0 .25rem;font-size:1.75rem}
 h2{margin:0;font-size:1.1rem}
+main>h2{margin:1.5rem 0 .25rem;font-size:1.25rem}
 p{margin:.25rem 0}
 a{color:var(--link)}
 .muted{color:var(--muted);font-size:.9rem}
@@ -319,11 +321,12 @@ def page(index):
         f'<meta http-equiv="Content-Security-Policy" content="{policy}">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
         '<meta name="referrer" content="no-referrer">\n'
-        '<title>StoreWiz library</title>\n'
+        '<title>StoreWiz</title>\n<link rel="icon" href="storewiz.svg">\n'
         f'<style>{STYLE}</style>\n</head>\n<body>\n<main>\n'
-        '<h1>StoreWiz library</h1>\n'
-        '<p>Apps packed as <code>.ewz</code> files. Install them with StoreWiz, which needs '
-        '<a href="https://github.com/BatchRouter/ExeWiz/releases/latest">ExeWiz</a>.</p>\n'
+        '<img src="storewiz.svg" alt="" width="64" height="64">\n<h1>StoreWiz</h1>\n'
+        '<p>Find an app, install it with one click and keep it up to date, on Windows, macOS and '
+        f'Linux. <a href="{REPOSITORY}#install">Get StoreWiz</a>.</p>\n'
+        '<h2>In the library</h2>\n'
         '<p class="muted">A listing means the file is the one that was reviewed. It is not a '
         'promise that the program is safe.</p>\n'
         '<input type="search" placeholder="Search apps" aria-label="Search apps" hidden>\n'

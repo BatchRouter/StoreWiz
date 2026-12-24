@@ -1,0 +1,86 @@
+# Checks the Windows files. It installs and removes StoreWiz and ExeWiz, so run it only on a computer for tests.
+param(
+    [Parameter(Mandatory)] [string] $Version,
+    [Parameter(Mandatory)] [ValidateSet('x64', 'arm64')] [string] $Architecture,
+    [Parameter(Mandatory)] [string] $Files
+)
+$ErrorActionPreference = 'Stop'
+$files = (Resolve-Path -LiteralPath $Files).Path
+$root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+$place = Join-Path $env:LOCALAPPDATA 'Programs\StoreWiz'
+$ewiz = Join-Path $env:LOCALAPPDATA 'Programs\ExeWiz\ewiz.exe'
+$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'StoreWiz.lnk'
+$registration = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{9702399E-F99A-4B0E-ADD1-D61C70982AE6}_is1'
+$setup = "storewiz-windows-$Architecture-setup.exe"
+$quiet = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+
+function Assert-Program([string] $Program) {
+    # The pipeline makes PowerShell wait for a program that has a window.
+    $says = (& $Program --version | Out-String).Trim()
+    if ($says -ne "storewiz $Version") { throw "$Program says '$says'." }
+}
+
+foreach ($left in $place, $shortcut, $registration, $ewiz) {
+    if (Test-Path -LiteralPath $left) { throw "$left is here already." }
+}
+$stage = [IO.Directory]::CreateTempSubdirectory('storewiz-test-')
+try {
+    Expand-Archive -LiteralPath (Join-Path $files "storewiz-windows-$Architecture.zip") -DestinationPath $stage
+    Assert-Program (Join-Path $stage 'storewiz.exe')
+
+    # Gives install.ps1 this build's setup program.
+    $sum = (Get-FileHash -LiteralPath (Join-Path $files $setup) -Algorithm SHA256).Hash.ToLowerInvariant()
+    $script:sums = "$sum  $setup"
+    function Invoke-WebRequest {
+        param([switch] $UseBasicParsing, [string] $Uri, [string] $OutFile)
+        $base = "https://github.com/BatchRouter/StoreWiz/releases/download/v$Version"
+        switch ($Uri) {
+            "$base/SHA256SUMS" { Set-Content -LiteralPath $OutFile -Value $script:sums }
+            "$base/$setup" { Copy-Item -LiteralPath (Join-Path $files $setup) -Destination $OutFile }
+            default { throw "install.ps1 asked for $Uri." }
+        }
+    }
+    $env:STOREWIZ_VERSION = "v$Version"
+    # The second time replaces the first copy.
+    foreach ($time in 1, 2) {
+        & (Join-Path $root 'install.ps1')
+        foreach ($document in Get-ChildItem -LiteralPath $stage -File) {
+            $copy = Join-Path $place $document.Name
+            if ((Get-FileHash -LiteralPath $copy).Hash -ne (Get-FileHash -LiteralPath $document.FullName).Hash) {
+                throw "$copy is not the file in the ZIP."
+            }
+        }
+        Assert-Program (Join-Path $place 'storewiz.exe')
+        & $ewiz --version
+        if ($LASTEXITCODE -ne 0) { throw 'The setup did not get ExeWiz.' }
+        $target = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath
+        if ($target -ne (Join-Path $place 'storewiz.exe')) { throw "The Start menu opens '$target'." }
+        if ((Get-ItemProperty -LiteralPath $registration).DisplayVersion -ne $Version) { throw 'Windows lists another version.' }
+    }
+    $script:sums = ('0' * 64) + "  $setup"
+    $refused = $false
+    try { & (Join-Path $root 'install.ps1') } catch { $refused = $_.Exception.Message -like '*damaged*' }
+    if (-not $refused) { throw 'install.ps1 accepted a damaged download.' }
+
+    # The library is read and shown, so the window has more than a frame.
+    $app = Start-Process -FilePath (Join-Path $place 'storewiz.exe') -PassThru
+    $window = 0
+    for ($try = 0; $try -lt 60 -and $window -eq 0 -and -not $app.HasExited; $try++) {
+        Start-Sleep -Milliseconds 500
+        $app.Refresh()
+        $window = $app.MainWindowHandle
+    }
+    if ($window -eq 0) { Write-Warning 'No window. A test computer without a graphics driver cannot show one.' }
+    if (-not $app.HasExited) { $app.Kill(); $app.WaitForExit() }
+
+    $removed = Start-Process -FilePath (Join-Path $place 'unins000.exe') -ArgumentList $quiet -Wait -PassThru
+    if ($removed.ExitCode -ne 0) { throw "The uninstaller ended with status $($removed.ExitCode)." }
+    foreach ($left in (Join-Path $place 'storewiz.exe'), $shortcut, $registration) {
+        if (Test-Path -LiteralPath $left) { throw "The uninstaller left $left." }
+    }
+    # Apps from StoreWiz still need ExeWiz.
+    if (-not (Test-Path -LiteralPath $ewiz)) { throw 'ExeWiz is gone.' }
+    Write-Output 'The ZIP, the setup, install.ps1 and the uninstaller passed.'
+} finally {
+    $stage.Delete($true)
+}
