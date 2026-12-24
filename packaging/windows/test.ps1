@@ -30,15 +30,15 @@ try {
 
     # Gives install.ps1 this build's setup program. The function runs inside install.ps1 and sees
     # that script's variables first, so it reads only names that install.ps1 does not use.
-    $script:testProgram = Join-Path $files $setup
-    $script:testWeb = "https://github.com/BatchRouter/StoreWiz/releases/download/v$Version"
-    $sum = (Get-FileHash -LiteralPath $script:testProgram -Algorithm SHA256).Hash.ToLowerInvariant()
-    $script:testSums = "$sum  $setup"
+    $testProgram = Join-Path $files $setup
+    $testWeb = "https://github.com/BatchRouter/StoreWiz/releases/download/v$Version"
+    $sum = (Get-FileHash -LiteralPath $testProgram -Algorithm SHA256).Hash.ToLowerInvariant()
+    $testSums = "$sum  $setup"
     function Invoke-WebRequest {
         param([switch] $UseBasicParsing, [string] $Uri, [string] $OutFile)
         switch ($Uri) {
-            "$script:testWeb/SHA256SUMS" { Set-Content -LiteralPath $OutFile -Value $script:testSums }
-            "$script:testWeb/$(Split-Path $script:testProgram -Leaf)" { Copy-Item -LiteralPath $script:testProgram -Destination $OutFile }
+            "$testWeb/SHA256SUMS" { Set-Content -LiteralPath $OutFile -Value $testSums }
+            "$testWeb/$(Split-Path $testProgram -Leaf)" { Copy-Item -LiteralPath $testProgram -Destination $OutFile }
             default { throw "install.ps1 asked for $Uri." }
         }
     }
@@ -59,7 +59,7 @@ try {
         if ($target -ne (Join-Path $place 'storewiz.exe')) { throw "The Start menu opens '$target'." }
         if ((Get-ItemProperty -LiteralPath $registration).DisplayVersion -ne $Version) { throw 'Windows lists another version.' }
     }
-    $script:testSums = ('0' * 64) + "  $setup"
+    $testSums = ('0' * 64) + "  $setup"
     $refused = $false
     try { & (Join-Path $root 'install.ps1') } catch { $refused = $_.Exception.Message -like '*damaged*' }
     if (-not $refused) { throw 'install.ps1 accepted a damaged download.' }

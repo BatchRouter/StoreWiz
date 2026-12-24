@@ -92,11 +92,9 @@ pub(super) fn desktop(data: &Path, place: &Path) -> std::io::Result<()> {
         std::fs::create_dir_all(path.parent().unwrap_or(data))?;
         std::fs::write(path, text)
     };
-    let icons = data.join("icons/hicolor/scalable/apps");
-    std::fs::create_dir_all(&icons)?;
-    std::fs::copy(
-        place.join("site/assets/exewiz.svg"),
-        icons.join("com.batchrouter.ExeWiz.svg"),
+    write(
+        data.join("icons/hicolor/scalable/apps/com.batchrouter.ExeWiz.svg"),
+        include_str!("../../assets/exewiz.svg").to_owned(),
     )?;
     let entry = |more: &str| {
         format!("[Desktop Entry]\nType=Application\nName=ExeWiz\nTerminal=false\n{more}\n")

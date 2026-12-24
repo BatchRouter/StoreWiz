@@ -74,11 +74,11 @@ mod linux {
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
-    /// A kit like the one in ExeWiz's releases, made of shell scripts.
+    /// A kit like the ones in ExeWiz's releases, made of shell scripts. Newer ones hold little
+    /// more than the two programs.
     fn kit(folder: &Path, version: &str) -> PathBuf {
         let inside = folder.join("inside");
-        fs::create_dir_all(inside.join("site/assets")).unwrap();
-        fs::write(inside.join("site/assets/exewiz.svg"), "<svg/>").unwrap();
+        fs::create_dir_all(&inside).unwrap();
         for name in ["ewiz", "ExeWiz"] {
             let file = inside.join(name);
             fs::write(&file, format!("#!/bin/sh\necho {name} {version}\n")).unwrap();
@@ -87,12 +87,7 @@ mod linux {
         let file = folder.join("kit.tar.gz");
         let mut tar = Command::new("tar");
         tar.arg("-czf").arg(&file).arg("-C").arg(&inside);
-        assert!(
-            tar.args(["ewiz", "ExeWiz", "site"])
-                .status()
-                .unwrap()
-                .success()
-        );
+        assert!(tar.args(["ewiz", "ExeWiz"]).status().unwrap().success());
         file
     }
 
