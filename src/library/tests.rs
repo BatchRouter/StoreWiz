@@ -190,3 +190,15 @@ fn addresses() {
         assert!(!web_address(bad, true), "{bad}");
     }
 }
+
+#[test]
+fn the_app_reads_every_entry_of_this_repository() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("library/apps");
+    let apps: Vec<Value> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|file| serde_json::from_slice(&std::fs::read(file.unwrap().path()).unwrap()).unwrap())
+        .collect();
+    let count = apps.len();
+    let library = read(apps);
+    assert_eq!((library.apps.len(), library.skipped), (count, 0));
+}
