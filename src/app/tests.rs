@@ -210,3 +210,82 @@ fn storewiz_does_not_offer_itself() {
     assert!(store.elsewhere().is_empty());
     assert_eq!(store.rows(), [OWN]);
 }
+
+/// Draws nothing, and says what the window was told to do.
+fn close(context: &egui::Context, store: &mut Store, asked: bool) -> Vec<egui::ViewportCommand> {
+    let mut input = RawInput::default();
+    if asked {
+        let root = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+        root.events.push(egui::ViewportEvent::Close);
+    }
+    let output = context.run_ui(input, |ui| {
+        store.poll(ui.ctx());
+        store.guard_close(ui.ctx());
+    });
+    output.viewport_output[&egui::ViewportId::ROOT]
+        .commands
+        .clone()
+}
+
+fn finished(store: &Store, id: &str, control: &Arc<Control>, result: Result<(), Failure>) {
+    store.sender.post(Message::Finished {
+        id: id.into(),
+        control: control.clone(),
+        result,
+    });
+}
+
+#[test]
+fn closing_waits_while_an_app_is_installed_or_removed() {
+    let folder = tempfile::tempdir().unwrap();
+    let (context, mut store) = store(folder.path());
+    let control = Arc::new(Control::default());
+    control.set(Stage::Removing);
+    store
+        .tasks
+        .insert("org.example.z".into(), (Action::Remove, control.clone()));
+    let waiting = Arc::new(Control::default());
+    store
+        .tasks
+        .insert("org.example.a".into(), (Action::Remove, waiting.clone()));
+    assert_eq!(
+        close(&context, &mut store, true),
+        [egui::ViewportCommand::CancelClose]
+    );
+    assert!(waiting.cancel.load(Ordering::Relaxed));
+    assert!(close(&context, &mut store, false).is_empty());
+    finished(&store, "org.example.z", &control, Ok(()));
+    assert_eq!(
+        close(&context, &mut store, false),
+        [egui::ViewportCommand::Close]
+    );
+}
+
+#[test]
+fn a_cancelled_task_does_not_end_the_next_one() {
+    let folder = tempfile::tempdir().unwrap();
+    let (context, mut store) = store(folder.path());
+    // Nothing takes these from the queue.
+    let (queue, waiting) = mpsc::channel();
+    store.queue = queue;
+    store.install("org.example.a");
+    store.cancel("org.example.a");
+    store.install("org.example.a");
+    let first = waiting.recv().unwrap();
+    finished(&store, &first.id, &first.control, Err(Failure::Cancelled));
+    store.poll(&context);
+    assert_eq!(store.state("org.example.a"), State::Busy);
+}
+
+#[test]
+fn an_update_says_who_publishes_it_and_where_it_comes_from() {
+    let folder = tempfile::tempdir().unwrap();
+    let (_, mut store) = store(folder.path());
+    store.installed = [installed("org.example.z", "1.0.0", None)].into();
+    let lines = store.sources(&["org.example.z".into()]);
+    let url = &store.package("org.example.z").unwrap().url;
+    assert!(lines.contains(&format!("Downloaded from: {url}")));
+    assert!(lines.iter().any(|line| line.starts_with("Publisher: ")));
+    store.installed = [installed("org.example.z", "1.0.0", Some("key"))].into();
+    assert!(store.sources(&["org.example.z".into()]).is_empty());
+}

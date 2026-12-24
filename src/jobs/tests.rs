@@ -80,10 +80,20 @@ impl Setup {
         };
         let cache = self.folder.path().join("cache");
         let result = perform(&task, Some(&self.ewiz), &cache, true);
-        // Nothing downloaded is left behind.
-        let left = std::fs::read_dir(cache.join("downloads")).unwrap().count();
-        assert_eq!(left, 0);
+        // Nothing downloaded is left behind, apart from a kept old version.
+        let left = self.downloads();
+        assert!(
+            left.iter().all(|path| path.extension().unwrap() == "ewiz"),
+            "left behind: {left:?}"
+        );
         result
+    }
+
+    fn downloads(&self) -> Vec<PathBuf> {
+        std::fs::read_dir(self.folder.path().join("cache/downloads"))
+            .unwrap()
+            .map(|file| file.unwrap().path())
+            .collect()
     }
 
     fn version(&self) -> Option<String> {
@@ -145,6 +155,57 @@ fn an_unsigned_copy_is_replaced_and_put_back_when_that_fails() {
     assert_eq!(setup.version().as_deref(), Some("1.0.0"));
     setup.run(next, "1.1.0", Some(old)).unwrap();
     assert_eq!(setup.version().as_deref(), Some("1.1.0"));
+}
+
+#[test]
+fn the_old_version_is_kept_when_it_cannot_be_put_back() {
+    let setup = Setup::new();
+    let first = setup.package("a.ewz", "org.example.a 1.0.0\n");
+    setup.run(first.clone(), "1.0.0", None).unwrap();
+    let old = setup.ewiz.list().unwrap().remove(0);
+    let cache = setup.folder.path().join("cache");
+    let full = setup.folder.path().join("full");
+    std::fs::write(&full, "").unwrap();
+    let next = setup.package("c.ewz", "org.example.a 1.1.0\n");
+    let message = said(setup.run(next.clone(), "1.1.0", Some(old)));
+    let kept = setup.downloads().remove(0);
+    assert!(message.contains(kept.to_str().unwrap()), "{message}");
+    assert_eq!(
+        std::fs::read_to_string(&kept).unwrap(),
+        "org.example.a 1.0.0\n"
+    );
+    // While the app is gone or still at that version, the file stays.
+    drop_replaced(&setup.ewiz, &cache);
+    assert!(kept.exists());
+    std::fs::remove_file(full).unwrap();
+    setup.run(first, "1.0.0", None).unwrap();
+    drop_replaced(&setup.ewiz, &cache);
+    assert!(kept.exists());
+    setup.ewiz.remove("org.example.a").unwrap();
+    setup.run(next, "1.1.0", None).unwrap();
+    drop_replaced(&setup.ewiz, &cache);
+    assert!(!kept.exists());
+}
+
+#[test]
+fn another_window_keeps_its_download() {
+    let setup = Setup::new();
+    let package = setup.package("a.ewz", "org.example.a 1.0.0\n");
+    let cache = setup.folder.path().join("cache");
+    std::fs::create_dir_all(cache.join("downloads")).unwrap();
+    let other = cache.join(format!("downloads/{}.part", package.sha256));
+    std::fs::write(&other, "half").unwrap();
+    let task = Task {
+        id: "org.example.a".into(),
+        action: Action::Install {
+            package,
+            version: "1.0.0".parse().unwrap(),
+            replace: None,
+        },
+        control: Arc::default(),
+    };
+    perform(&task, Some(&setup.ewiz), &cache, true).unwrap();
+    assert_eq!(std::fs::read_to_string(other).unwrap(), "half");
 }
 
 #[test]

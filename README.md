@@ -16,7 +16,7 @@ Windows, in PowerShell:
 irm https://github.com/BatchRouter/StoreWiz/releases/latest/download/install.ps1 | iex
 ```
 
-Both commands install StoreWiz for your account only, and need no administrator rights. They compare the download with the release's SHA-256 list. Read [install.sh](https://github.com/BatchRouter/StoreWiz/releases/latest/download/install.sh) and [install.ps1](https://github.com/BatchRouter/StoreWiz/releases/latest/download/install.ps1) first if you like. StoreWiz is then in your Start menu or app menu. Run `storewiz --version` to see which one you have.
+Both commands install StoreWiz for your account only, and need no administrator rights. They compare the download with the release's SHA-256 list. Read [install.sh](https://github.com/BatchRouter/StoreWiz/releases/latest/download/install.sh) and [install.ps1](https://github.com/BatchRouter/StoreWiz/releases/latest/download/install.ps1) first if you like. StoreWiz is then in your Start menu or app menu. To see which version you have, run `storewiz --version` on Linux, look under Installed apps on Windows, or choose Get Info on StoreWiz in Finder on macOS.
 
 StoreWiz installs and opens apps with [ExeWiz](https://github.com/BatchRouter/ExeWiz). If ExeWiz is not on your computer, StoreWiz gets the newest one by itself.
 
@@ -53,7 +53,7 @@ A listing means that the file is the one that was reviewed. It is not a promise 
 
 ### Updates
 
-ExeWiz does not replace an installed unsigned copy with another one. For unsigned packages StoreWiz asks you, removes the old copy and installs the new one. If the new one fails, it puts the old one back.
+ExeWiz does not replace an installed unsigned copy with another one. For unsigned packages StoreWiz asks you, removes the old copy and installs the new one. If the new one fails, it puts the old one back. If that fails too, StoreWiz keeps the old version and says where the file is.
 
 StoreWiz updates the ExeWiz it set up. If yours came from a Linux package, StoreWiz tells you about a new version and leaves it alone. The same goes for StoreWiz itself, unless you installed it with ExeWiz.
 

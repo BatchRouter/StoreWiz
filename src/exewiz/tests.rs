@@ -28,6 +28,9 @@ inspect)
 install)
   case $2 in *.ewz|*.ewiz) ;; *) echo 'Error: Choose an .ewz or .ewiz file' >&2; exit 1 ;; esac
   read -r id version signer <"$2"
+  if [ -f "$state/../full" ] && ! [ -f "$state/$id.ewiz" ]; then
+    echo 'Error: The disk is full' >&2; exit 1
+  fi
   if [ -f "$state/$id.ewiz" ]; then
     echo 'Error: This package cannot replace the installed copy. Remove it first.' >&2; exit 1
   fi

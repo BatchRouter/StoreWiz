@@ -219,6 +219,13 @@ impl Store {
                         let names: Vec<_> = ids.iter().map(|id| self.name(id)).collect();
                         say(ui, &names.join(", "));
                     }
+                    // A long list scrolls, so the buttons stay in the window.
+                    let room = (ui.ctx().content_rect().height() - 300.0).max(80.0);
+                    egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
+                        for line in self.sources(ids) {
+                            say(ui, &line);
+                        }
+                    });
                 }
                 Dialog::Remove(_) => say(
                     ui,

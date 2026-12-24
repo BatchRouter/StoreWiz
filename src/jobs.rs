@@ -227,7 +227,9 @@ pub fn perform(task: &Task, ewiz: Option<&Ewiz>, cache: &Path, local: bool) -> R
         } => (package, version, replace),
     };
     let ewiz = ewiz.ok_or_else(missing)?;
-    let folder = cache.join("downloads");
+    let kept = cache.join("downloads");
+    // Another window can be fetching the same file, so each has its own folder.
+    let folder = kept.join(std::process::id().to_string());
     std::fs::create_dir_all(&folder)
         .map_err(|_| "Could not save the download. Check the free space on this disk.")?;
     let part = folder.join(format!("{}.part", package.sha256));
@@ -244,10 +246,11 @@ pub fn perform(task: &Task, ewiz: Option<&Ewiz>, cache: &Path, local: bool) -> R
             );
         }
         control.set(Stage::Installing);
-        install(ewiz, &task.id, &file, replace.as_ref(), &folder)
+        install(ewiz, &task.id, &file, replace.as_ref(), &kept)
     });
     let _ = std::fs::remove_file(&part);
     let _ = std::fs::remove_file(&file);
+    let _ = std::fs::remove_dir(&folder);
     outcome
 }
 
@@ -300,21 +303,64 @@ fn install(
     else {
         return Err(Failure::Message(refusal));
     };
-    let kept: PathBuf = folder.join(format!("previous-{}.ewiz", net::sha256(id.as_bytes())));
+    let name = format!(
+        "previous-{}-{}.ewiz",
+        net::sha256(id.as_bytes()),
+        std::process::id()
+    );
+    let kept: PathBuf = folder.join(name);
     std::fs::copy(&old.path, &kept)
         .map_err(|_| "Could not keep a copy of the old version, so nothing was changed.")?;
     let outcome = match ewiz.remove(id) {
-        Err(error) => Err(Failure::Message(error)),
-        Ok(()) => ewiz.install(file).map_err(|error| {
-            Failure::Message(if ewiz.install(&kept).is_ok() {
-                format!("{error} The old version was put back.")
-            } else {
-                format!("{error} The old version could not be put back. Install the app again.")
-            })
-        }),
+        Err(error) => Err(error),
+        Ok(()) => match ewiz.install(file) {
+            Ok(()) => Ok(()),
+            Err(error) if ewiz.install(&kept).is_ok() => {
+                Err(format!("{error} The old version was put back."))
+            }
+            // This is now the only copy of the old version.
+            Err(error) => {
+                return Err(Failure::Message(format!(
+                    "{error} The old version could not be put back. Open {} with ExeWiz to install it.",
+                    kept.display()
+                )));
+            }
+        },
     };
     let _ = std::fs::remove_file(&kept);
-    outcome
+    outcome.map_err(Failure::Message)
+}
+
+/// Deletes a kept old version once another version of its app is installed.
+/// Without that it can be the only copy, so it stays.
+pub fn drop_replaced(ewiz: &Ewiz, cache: &Path) {
+    let Ok(files) = std::fs::read_dir(cache.join("downloads")) else {
+        return;
+    };
+    let kept: Vec<PathBuf> = files
+        .flatten()
+        .map(|file| file.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("previous-") && name.ends_with(".ewiz"))
+        })
+        .collect();
+    if kept.is_empty() {
+        return;
+    }
+    let Ok(installed) = ewiz.list() else { return };
+    for path in kept {
+        let Ok(old) = ewiz.inspect(&path) else {
+            continue;
+        };
+        let replaced = installed
+            .iter()
+            .any(|app| app.info.id == old.id && app.info.version != old.version);
+        if replaced {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 pub enum Message {
@@ -333,6 +379,8 @@ pub enum Message {
     Engine(Option<Versions>),
     Finished {
         id: String,
+        /// Tells this task from a later one for the same app.
+        control: Arc<Control>,
         result: Result<(), Failure>,
     },
     Opened {
@@ -386,12 +434,16 @@ impl Sender {
     ) -> mpsc::Sender<Task> {
         let (tasks, waiting) = mpsc::channel::<Task>();
         self.spawn(move |sender| {
+            if let Some(ewiz) = find() {
+                drop_replaced(&ewiz, &cache);
+            }
             while let Ok(task) = waiting.recv() {
                 let result = perform(&task, find().as_ref(), &cache, local);
                 // The new list goes first, so the window never shows old state.
                 sender.post(installed(find()));
                 sender.post(Message::Finished {
                     id: task.id,
+                    control: task.control,
                     result,
                 });
             }

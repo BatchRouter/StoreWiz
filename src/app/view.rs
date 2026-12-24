@@ -45,6 +45,13 @@ impl Store {
                 });
             });
         let frame = |fill, margin| Frame::new().fill(fill).inner_margin(Margin::same(margin));
+        if self.closing {
+            egui::Panel::bottom("storewiz-closing")
+                .frame(frame(palette.bg, 10))
+                .show_inside(ui, |ui| {
+                    ui.label("StoreWiz closes by itself when this step is done.");
+                });
+        }
         if self.engine == Engine::Missing {
             egui::CentralPanel::default()
                 .frame(frame(palette.panel, 24))
