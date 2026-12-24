@@ -10,6 +10,7 @@ use std::time::{Instant, SystemTime};
 use crate::exewiz::{Ewiz, Installed, refused_replacement};
 use crate::library::{self, Library, Package};
 use crate::net::{self, Failure};
+use crate::setup;
 
 /// What reading one library gave. Both can be there: a saved copy and why it
 /// is not a fresh one.
@@ -193,6 +194,8 @@ pub enum Action {
         replace: Option<Installed>,
     },
     Remove,
+    /// Gets the newest ExeWiz itself.
+    Engine,
 }
 
 pub struct Task {
@@ -202,20 +205,28 @@ pub struct Task {
 }
 
 /// Runs one task to its end.
-pub fn perform(task: &Task, ewiz: &Ewiz, cache: &Path, local: bool) -> Result<(), Failure> {
+pub fn perform(task: &Task, ewiz: Option<&Ewiz>, cache: &Path, local: bool) -> Result<(), Failure> {
     let control = &task.control;
     if control.cancel.load(Ordering::Relaxed) {
         return Err(Failure::Cancelled);
     }
-    let Action::Install {
-        package,
-        version,
-        replace,
-    } = &task.action
-    else {
-        control.set(Stage::Removing);
-        return ewiz.remove(&task.id).map_err(Failure::Message);
+    let missing = || Failure::from("ExeWiz is missing. Install ExeWiz and try again.");
+    let (package, version, replace) = match &task.action {
+        Action::Engine => return setup::run(setup::RELEASES, cache, local, control),
+        Action::Remove => {
+            control.set(Stage::Removing);
+            return ewiz
+                .ok_or_else(missing)?
+                .remove(&task.id)
+                .map_err(Failure::Message);
+        }
+        Action::Install {
+            package,
+            version,
+            replace,
+        } => (package, version, replace),
     };
+    let ewiz = ewiz.ok_or_else(missing)?;
     let folder = cache.join("downloads");
     std::fs::create_dir_all(&folder)
         .map_err(|_| "Could not save the download. Check the free space on this disk.")?;
@@ -318,6 +329,8 @@ pub enum Message {
     },
     /// `None`: ExeWiz is not on this computer.
     Installed(Option<Result<Vec<Installed>, String>>, Option<Ewiz>),
+    /// The ExeWiz that is here and the newest one there is.
+    Engine(Option<Versions>),
     Finished {
         id: String,
         result: Result<(), Failure>,
@@ -326,6 +339,23 @@ pub enum Message {
         id: String,
         result: Result<(), String>,
     },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Versions {
+    pub here: semver::Version,
+    pub newest: semver::Version,
+    /// StoreWiz can put the newest one in place.
+    pub replaceable: bool,
+}
+
+pub fn versions(ewiz: &Ewiz, local: bool) -> Option<Versions> {
+    let newest = setup::newest(setup::RELEASES, &library::current_target(), local).ok()?;
+    Some(Versions {
+        here: ewiz.version()?,
+        newest: newest.version,
+        replaceable: setup::replaceable(ewiz),
+    })
 }
 
 /// Starts threads and collects what they send.
@@ -357,13 +387,9 @@ impl Sender {
         let (tasks, waiting) = mpsc::channel::<Task>();
         self.spawn(move |sender| {
             while let Ok(task) = waiting.recv() {
-                let ewiz = find();
-                let result = match &ewiz {
-                    Some(ewiz) => perform(&task, ewiz, &cache, local),
-                    None => Err("ExeWiz is missing. Install ExeWiz and try again.".into()),
-                };
+                let result = perform(&task, find().as_ref(), &cache, local);
                 // The new list goes first, so the window never shows old state.
-                sender.post(installed(ewiz));
+                sender.post(installed(find()));
                 sender.post(Message::Finished {
                     id: task.id,
                     result,
@@ -379,4 +405,4 @@ pub fn installed(ewiz: Option<Ewiz>) -> Message {
 }
 
 #[cfg(all(test, unix))]
-mod tests;
+pub(crate) mod tests;

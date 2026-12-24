@@ -35,6 +35,8 @@ fn store(folder: &std::path::Path) -> (egui::Context, Store) {
     let first = store.events.recv().unwrap();
     assert!(matches!(first, Message::Installed(None, None)));
     store.engine = Engine::Here;
+    // No test downloads the real ExeWiz.
+    store.set_up = true;
     store.apps = library::join(store.fetched.values().filter_map(|f| f.library.as_ref()));
     (context, store)
 }
@@ -185,4 +187,26 @@ fn words_for_sizes_and_progress() {
     let (text, part) = parts::download(40_000_000, 100_000_000, 10.0);
     assert_eq!(text, "40% · 4.0 MB/s · 15 s left");
     assert_eq!(part, Some(0.4));
+}
+
+#[test]
+fn storewiz_does_not_offer_itself() {
+    let folder = tempfile::tempdir().unwrap();
+    let (context, mut store) = store(folder.path());
+    let own = entry(OWN, "StoreWiz", "99.0.0");
+    let library = library::parse(&index(vec![own]), "https://example.org/own.json", false).unwrap();
+    store.apps.extend(library::join([&library]));
+    assert!(!store.rows().contains(&OWN.to_owned()));
+    store.query = "storewiz".into();
+    assert!(store.rows().is_empty());
+    store.go(Page::Updates);
+    assert!(store.rows().is_empty());
+    let (name, newest, here, _) = store.elsewhere().remove(0);
+    assert_eq!((name, newest.as_str()), ("StoreWiz", "99.0.0"));
+    assert_eq!(here, env!("CARGO_PKG_VERSION"));
+    frame(&context, &mut store, 900.0, Vec::new());
+    // A copy that ExeWiz keeps is an app like the others.
+    store.installed.extend([installed(OWN, "0.1.0", None)]);
+    assert!(store.elsewhere().is_empty());
+    assert_eq!(store.rows(), [OWN]);
 }

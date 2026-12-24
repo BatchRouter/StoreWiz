@@ -14,10 +14,15 @@ use std::sync::{Arc, atomic::Ordering, mpsc};
 use eframe::egui::{self, TextureHandle};
 
 use crate::exewiz::{Ewiz, Installed};
-use crate::jobs::{self, Action, Control, Fetched, Message, Sender, Task};
+use crate::jobs::{self, Action, Control, Fetched, Message, Sender, Task, Versions};
 use crate::library::{self, App, Package};
 use crate::net::Failure;
 use crate::settings::{self, Folders};
+use crate::setup;
+
+/// StoreWiz's own id in the library, and where its releases are.
+const OWN: &str = "com.batchrouter.storewiz";
+const PAGE: &str = "https://github.com/BatchRouter/StoreWiz/releases/latest";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -74,6 +79,9 @@ pub struct Store {
 
     engine: Engine,
     ewiz: Option<Ewiz>,
+    /// StoreWiz sets up a missing ExeWiz once by itself, then only when asked.
+    set_up: bool,
+    versions: Option<Versions>,
     pub installed: HashMap<String, Installed>,
     list_problem: Option<String>,
 
@@ -121,6 +129,8 @@ impl Store {
             apps: Vec::new(),
             engine: Engine::Looking,
             ewiz: None,
+            set_up: false,
+            versions: None,
             installed: HashMap::new(),
             list_problem: None,
             tasks: HashMap::new(),
@@ -140,8 +150,8 @@ impl Store {
         store
     }
 
-    /// The only time StoreWiz goes to the network by itself: when it opens and
-    /// on Refresh.
+    /// StoreWiz goes to the network by itself when it opens and on Refresh, and
+    /// once to get a missing ExeWiz.
     pub fn refresh(&mut self) {
         self.run += 1;
         self.loading = self.addresses.iter().cloned().collect();
@@ -155,6 +165,16 @@ impl Store {
             });
         }
         self.ask_installed();
+        self.ask_versions();
+    }
+
+    fn ask_versions(&self) {
+        let (find, local) = (self.find, self.local);
+        self.sender.spawn(move |sender| {
+            if let Some(ewiz) = find() {
+                sender.post(Message::Engine(jobs::versions(&ewiz, local)));
+            }
+        });
     }
 
     pub fn ask_installed(&self) {
@@ -197,11 +217,21 @@ impl Store {
                                 .collect();
                         }
                         Some(Err(problem)) => self.list_problem = Some(problem),
-                        None => self.installed.clear(),
+                        None => {
+                            self.installed.clear();
+                            if !std::mem::replace(&mut self.set_up, true) {
+                                self.get_engine();
+                            }
+                        }
                     }
                 }
+                Message::Engine(versions) => self.versions = versions,
                 Message::Finished { id, result } => {
                     self.tasks.remove(&id);
+                    if id == setup::ID {
+                        self.versions = None;
+                        self.ask_versions();
+                    }
                     if let Err(Failure::Message(message)) = result {
                         self.errors.insert(id, message);
                     }
@@ -252,7 +282,7 @@ impl Store {
     fn has_category(&self, category: &str) -> bool {
         self.apps
             .iter()
-            .any(|app| app.categories.iter().any(|c| c == category))
+            .any(|app| self.offered(app) && app.categories.iter().any(|c| c == category))
     }
 
     pub fn app(&self, id: &str) -> Option<&App> {
@@ -261,6 +291,9 @@ impl Store {
 
     /// The app's name, also when no library lists it.
     fn name(&self, id: &str) -> String {
+        if id == setup::ID {
+            return "ExeWiz".to_owned();
+        }
         self.app(id)
             .map(|app| app.name.clone())
             .or_else(|| {
@@ -282,6 +315,9 @@ impl Store {
         if self.tasks.contains_key(id) {
             return State::Busy;
         }
+        if id == setup::ID {
+            return State::Update;
+        }
         let app = self.app(id);
         let usable = app.is_some_and(|app| app.package(&self.target).is_some());
         match self.installed.get(id) {
@@ -297,16 +333,45 @@ impl Store {
         }
     }
 
+    /// A newer ExeWiz that StoreWiz can or cannot put in place.
+    fn newer_engine(&self, replaceable: bool) -> Option<&Versions> {
+        self.versions.as_ref().filter(|versions| {
+            versions.newest > versions.here && versions.replaceable == replaceable
+        })
+    }
+
+    /// StoreWiz is not offered to itself, unless ExeWiz keeps this copy.
+    fn offered(&self, app: &App) -> bool {
+        app.id != OWN || self.installed.contains_key(OWN)
+    }
+
+    /// Newer programs that StoreWiz cannot put in place: their name, the newest
+    /// version, the one that is here, and where to get it.
+    pub fn elsewhere(&self) -> Vec<(&'static str, String, String, &'static str)> {
+        let engine = self.newer_engine(false).map(|versions| {
+            let (newest, here) = (versions.newest.to_string(), versions.here.to_string());
+            ("ExeWiz", newest, here, setup::PAGE)
+        });
+        let here = env!("CARGO_PKG_VERSION");
+        let store = self
+            .app(OWN)
+            .filter(|app| !self.offered(app) && app.newer_than(here))
+            .map(|app| (crate::NAME, app.version.to_string(), here.to_owned(), PAGE));
+        store.into_iter().chain(engine).collect()
+    }
+
     pub fn updates(&self) -> Vec<String> {
-        self.apps
+        let engine = self.newer_engine(true).map(|_| setup::ID.to_owned());
+        let apps = self
+            .apps
             .iter()
             .filter(|app| self.installed.contains_key(&app.id))
             .filter(|app| {
                 app.package(&self.target).is_some()
                     && app.newer_than(&self.installed[&app.id].info.version)
             })
-            .map(|app| app.id.clone())
-            .collect()
+            .map(|app| app.id.clone());
+        engine.into_iter().chain(apps).collect()
     }
 
     /// The ids on the page, in the order they are listed.
@@ -314,7 +379,7 @@ impl Store {
         let ids = |wanted: &dyn Fn(&App) -> bool| {
             self.apps
                 .iter()
-                .filter(|app| wanted(app))
+                .filter(|app| self.offered(app) && wanted(app))
                 .map(|app| app.id.clone())
                 .collect::<Vec<_>>()
         };
@@ -323,6 +388,7 @@ impl Store {
                 .apps
                 .iter()
                 .enumerate()
+                .filter(|(_, app)| self.offered(app))
                 .filter_map(|(at, app)| Some((library::rank(app, &self.query)?, at)))
                 .collect();
             found.sort();
@@ -390,7 +456,15 @@ impl Store {
         }
     }
 
+    /// Sets up ExeWiz, or updates it.
+    fn get_engine(&mut self) {
+        self.start_task(setup::ID, Action::Engine);
+    }
+
     fn install(&mut self, id: &str) {
+        if id == setup::ID {
+            return self.get_engine();
+        }
         let Some(app) = self.app(id) else { return };
         let Some(package) = app.package(&self.target) else {
             return;

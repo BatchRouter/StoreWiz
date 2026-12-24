@@ -6,17 +6,35 @@ mod jobs;
 mod library;
 mod net;
 mod settings;
+mod setup;
 
 use eframe::egui;
 
-/// Until StoreWiz has a colour and mark of its own.
 const PRODUCT: wiz_ui::Product = wiz_ui::Product::StoreWiz;
 const NAME: &str = "StoreWiz";
 
 fn main() {
+    match std::env::args().nth(1).as_deref() {
+        None => window(),
+        Some("--version") => println!("storewiz {}", env!("CARGO_PKG_VERSION")),
+        // The installers call this, so that apps can be installed at once.
+        Some("--get-exewiz") => match setup::from_command_line(&settings::folders().cache) {
+            Ok(message) => println!("{message}"),
+            Err(message) => fail(&message),
+        },
+        Some(_) => fail("Usage: storewiz [--version | --get-exewiz]"),
+    }
+}
+
+fn fail(message: &str) -> ! {
+    eprintln!("{message}");
+    std::process::exit(1);
+}
+
+fn window() {
     let options = eframe::NativeOptions {
         viewport: wiz_ui::frameless(egui::ViewportBuilder::default())
-            .with_app_id("storewiz")
+            .with_app_id("com.batchrouter.StoreWiz")
             .with_title(NAME)
             .with_resizable(true)
             .with_inner_size([960.0, 660.0])
@@ -41,7 +59,6 @@ fn main() {
         }),
     );
     if let Err(error) = result {
-        eprintln!("Could not start {NAME} ({error}).");
-        std::process::exit(1);
+        fail(&format!("Could not start {NAME} ({error})."));
     }
 }

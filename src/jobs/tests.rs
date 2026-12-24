@@ -4,7 +4,7 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 
 /// Serves the files of `folder`.
-fn serve(folder: PathBuf) -> String {
+pub(crate) fn serve(folder: PathBuf) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     std::thread::spawn(move || {
@@ -79,7 +79,7 @@ impl Setup {
             control: Arc::default(),
         };
         let cache = self.folder.path().join("cache");
-        let result = perform(&task, &self.ewiz, &cache, true);
+        let result = perform(&task, Some(&self.ewiz), &cache, true);
         // Nothing downloaded is left behind.
         let left = std::fs::read_dir(cache.join("downloads")).unwrap().count();
         assert_eq!(left, 0);
@@ -157,11 +157,11 @@ fn removing_and_cancelling() {
         action: Action::Remove,
         control: Arc::default(),
     };
-    perform(&remove, &setup.ewiz, setup.folder.path(), true).unwrap();
+    perform(&remove, Some(&setup.ewiz), setup.folder.path(), true).unwrap();
     assert_eq!(setup.version(), None);
     remove.control.cancel.store(true, Ordering::Relaxed);
     assert_eq!(
-        perform(&remove, &setup.ewiz, setup.folder.path(), true),
+        perform(&remove, Some(&setup.ewiz), setup.folder.path(), true),
         Err(Failure::Cancelled)
     );
 }

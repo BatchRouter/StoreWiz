@@ -7,9 +7,6 @@ use std::process::{Output, Stdio};
 
 use serde::Deserialize;
 
-/// Where to get ExeWiz.
-pub const DOWNLOAD_PAGE: &str = "https://github.com/BatchRouter/ExeWiz/releases/latest";
-
 /// What `ewiz list` and `ewiz inspect` say about a package.
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct Info {
@@ -111,6 +108,12 @@ impl Ewiz {
         } else {
             Err(explain(&output.stderr))
         }
+    }
+
+    pub fn version(&self) -> Option<semver::Version> {
+        let out = self.ok(&["--version".as_ref()]).ok()?;
+        let out = String::from_utf8_lossy(&out);
+        semver::Version::parse(out.split_whitespace().last()?).ok()
     }
 
     /// The apps ExeWiz has installed for this account.
