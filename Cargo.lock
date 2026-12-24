@@ -3650,7 +3650,7 @@ dependencies = [
 [[package]]
 name = "wiz-ui"
 version = "0.3.0"
-source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=a1ff90a86e3bf5cc024b522a16d6683042ef7f79#a1ff90a86e3bf5cc024b522a16d6683042ef7f79"
+source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=60c110e661cee8309c3ced03f8b6bda5594428e7#60c110e661cee8309c3ced03f8b6bda5594428e7"
 dependencies = [
  "egui",
  "png",

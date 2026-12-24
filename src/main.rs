@@ -10,7 +10,7 @@ mod settings;
 use eframe::egui;
 
 /// Until StoreWiz has a colour and mark of its own.
-const PRODUCT: wiz_ui::Product = wiz_ui::Product::ExeWiz;
+const PRODUCT: wiz_ui::Product = wiz_ui::Product::StoreWiz;
 const NAME: &str = "StoreWiz";
 
 fn main() {
