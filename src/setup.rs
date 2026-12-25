@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use semver::Version;
 
@@ -34,9 +35,14 @@ pub struct Release {
 }
 
 /// Reads the newest release's list of checksums. Its file names say the version.
-pub fn newest(releases: &str, target: &str, local: bool) -> Result<Release, Failure> {
+pub fn newest(
+    releases: &str,
+    target: &str,
+    local: bool,
+    cancel: &AtomicBool,
+) -> Result<Release, Failure> {
     let url = format!("{releases}/latest/download/SHA256SUMS");
-    let list = net::fetch(&url, local, MAX_LIST)?;
+    let list = net::fetch(&url, local, MAX_LIST, cancel)?;
     find(&String::from_utf8_lossy(&list), target)
         .ok_or_else(|| "There is no ExeWiz for this computer.".into())
 }
@@ -63,11 +69,15 @@ fn find(list: &str, target: &str) -> Option<Release> {
 
 /// Downloads the newest ExeWiz, checks it and puts it in place.
 pub fn run(releases: &str, cache: &Path, local: bool, control: &Control) -> Result<(), Failure> {
-    use std::sync::atomic::Ordering;
     let home = home().ok_or("Could not find your home folder.")?;
     control.done.store(0, Ordering::Relaxed);
     control.set(Stage::Downloading);
-    let release = newest(releases, &crate::library::current_target(), local)?;
+    let release = newest(
+        releases,
+        &crate::library::current_target(),
+        local,
+        &control.cancel,
+    )?;
     let folder = cache
         .join("downloads")
         .join(format!("exewiz-{}", std::process::id()));
@@ -88,12 +98,19 @@ fn fetch(
     local: bool,
     control: &Control,
 ) -> Result<(), Failure> {
-    use std::sync::atomic::Ordering;
     let url = format!("{releases}/download/v{}/{}", release.version, release.file);
     let mut out = std::fs::File::create(file).map_err(|_| NO_ROOM)?;
-    let (_, sha256) = net::download(&url, local, MAX_FILE, &mut out, &control.cancel, &|done| {
-        control.done.store(done, Ordering::Relaxed);
-    })?;
+    let (_, sha256) = net::download(
+        &url,
+        local,
+        MAX_FILE,
+        None,
+        &mut out,
+        &control.cancel,
+        &|done| {
+            control.done.store(done, Ordering::Relaxed);
+        },
+    )?;
     control.set(Stage::Checking);
     if sha256 != release.sha256 {
         return Err("ExeWiz did not arrive in one piece, so it was deleted. Try again.".into());
@@ -122,7 +139,13 @@ pub fn from_command_line(cache: &Path) -> Result<String, String> {
         if !replaceable(&ewiz) {
             return Ok("ExeWiz is already installed.".to_owned());
         }
-        let newest = newest(RELEASES, &crate::library::current_target(), false).map_err(message)?;
+        let newest = newest(
+            RELEASES,
+            &crate::library::current_target(),
+            false,
+            &AtomicBool::new(false),
+        )
+        .map_err(message)?;
         if here.is_some_and(|here| here >= newest.version) {
             return Ok("The newest ExeWiz is already installed.".to_owned());
         }

@@ -41,10 +41,13 @@ pub fn read_library(cache: &Path, url: &str, local: bool) -> Fetched {
     let saved = cache
         .join("libraries")
         .join(format!("{}.json", net::sha256(url.as_bytes())));
-    let fresh = net::fetch(url, local, library::MAX_INDEX).map_err(|failure| match failure {
-        Failure::Cancelled => "Stopped.".to_owned(),
-        Failure::Message(message) => message,
-    });
+    let fresh =
+        net::fetch(url, local, library::MAX_INDEX, &AtomicBool::new(false)).map_err(|failure| {
+            match failure {
+                Failure::Cancelled => "Stopped.".to_owned(),
+                Failure::Message(message) => message,
+            }
+        });
     let fresh = fresh.and_then(|bytes| {
         let library = library::parse(&bytes, url, local).map_err(|p| p.to_string())?;
         Ok((bytes, library))
@@ -96,7 +99,7 @@ pub fn read_icon(cache: &Path, icon: &library::Icon, local: bool) -> Option<Pict
     let bytes = match std::fs::read(&saved) {
         Ok(bytes) if right(&bytes) => bytes,
         _ => {
-            let bytes = net::fetch(&icon.url, local, icon.size).ok()?;
+            let bytes = net::fetch(&icon.url, local, icon.size, &AtomicBool::new(false)).ok()?;
             if !right(&bytes) {
                 return None;
             }
@@ -270,6 +273,7 @@ fn fetch_package(
         &package.url,
         local,
         package.size,
+        None,
         &mut out,
         &control.cancel,
         &|done| control.done.store(done, Ordering::Relaxed),
@@ -398,7 +402,13 @@ pub struct Versions {
 }
 
 pub fn versions(ewiz: &Ewiz, local: bool) -> Option<Versions> {
-    let newest = setup::newest(setup::RELEASES, &library::current_target(), local).ok()?;
+    let newest = setup::newest(
+        setup::RELEASES,
+        &library::current_target(),
+        local,
+        &AtomicBool::new(false),
+    )
+    .ok()?;
     Some(Versions {
         here: ewiz.version()?,
         newest: newest.version,
