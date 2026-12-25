@@ -37,10 +37,13 @@ fn fail(message: &str) -> ! {
 
 fn window() {
     let folders = folders();
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/storewiz.png"))
+        .unwrap_or_default();
     let options = eframe::NativeOptions {
         viewport: wiz_ui::frameless(egui::ViewportBuilder::default())
             .with_app_id("com.batchrouter.StoreWiz")
             .with_title(NAME)
+            .with_icon(icon)
             .with_resizable(true)
             .with_inner_size([960.0, 660.0])
             .with_min_inner_size([520.0, 420.0]),
