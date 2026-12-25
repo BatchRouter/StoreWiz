@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=StoreWiz
-Comment=Find, install and update apps
-Exec=storewiz
-Icon=com.batchrouter.StoreWiz
-Terminal=false
-Categories=System;PackageManager;
