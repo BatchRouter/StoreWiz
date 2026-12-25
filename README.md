@@ -24,12 +24,12 @@ StoreWiz installs and opens apps with [ExeWiz](https://github.com/BatchRouter/Ex
 
 | System | Installer | Without installing |
 | --- | --- | --- |
+| Every system, with [ExeWiz](https://batchrouter.github.io/ExeWiz/) | [StoreWiz-Setup.ewz](https://github.com/BatchRouter/StoreWiz/releases/latest/download/StoreWiz-Setup.ewz) |  |
 | Windows x64 | [Setup](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-windows-x64-setup.exe) | [ZIP](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-windows-x64.zip) |
 | Windows ARM64 | [Setup](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-windows-arm64-setup.exe) | [ZIP](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-windows-arm64.zip) |
-| macOS 11 or later | [Disk image](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-macos-universal.dmg) | [Apple Silicon](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-macos-apple-silicon.tar.gz), [Intel](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-macos-intel.tar.gz) |
+| macOS 11 or later | [Disk image](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-macos-universal.dmg), [Package](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-macos-universal.pkg) | [Apple silicon](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-macos-apple-silicon.tar.gz), [Intel](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-macos-intel.tar.gz) |
 | Linux x64 | [DEB](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-x64.deb), [RPM](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-x64.rpm) | [AppImage](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-x64.AppImage), [tar.gz](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-x64.tar.gz) |
 | Linux ARM64 | [DEB](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-arm64.deb), [RPM](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-arm64.rpm) | [AppImage](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-arm64.AppImage), [tar.gz](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-arm64.tar.gz) |
-| Any of these with [ExeWiz](https://github.com/BatchRouter/ExeWiz) | [StoreWiz-Setup.ewz](https://github.com/BatchRouter/StoreWiz/releases/latest/download/StoreWiz-Setup.ewz) | |
 
 Compare a file with [SHA256SUMS](https://github.com/BatchRouter/StoreWiz/releases/latest/download/SHA256SUMS) before you open it. The programs are not signed by Microsoft or Apple, so Windows SmartScreen and macOS can warn about a file you downloaded with a browser. On Linux you need glibc 2.35 or later, OpenGL and `curl`.
 
