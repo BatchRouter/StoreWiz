@@ -8,7 +8,8 @@ command=$2
 version=$3
 title=$4
 stage=$(mktemp -d)
-trap 'rm -rf -- "$stage"' EXIT
+# The app can still be saving a download while it ends.
+trap 'rm -rf -- "$stage" 2>/dev/null || { sleep 3; rm -rf -- "$stage"; }' EXIT
 mkdir -p "$stage/a folder" "$stage/home"
 mkdir -m 700 "$stage/runtime"
 
