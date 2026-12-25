@@ -23,7 +23,7 @@ A library is an `index.json` file with icons next to it. Any web server with htt
 | `summary` | One line, at most 90 characters. |
 | `description` | A few sentences, at most 1000 characters. |
 | `publisher` | At most 60 characters. |
-| `homepage`, `source` | https addresses. |
+| `homepage`, `source` | https addresses. In these and in `url`, the host is written in ASCII, with `xn--` names for other alphabets. |
 | `license` | An SPDX expression such as `MIT OR Apache-2.0`. |
 | `categories` | One or more of `files`, `system`, `developer`, `work`, `internet`, `media`, `games`, `other`. |
 | `version` | A semantic version such as `1.2.0`. |

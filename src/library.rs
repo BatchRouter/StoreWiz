@@ -5,6 +5,7 @@
 //! is left out. A bad file is refused as a whole.
 
 use std::collections::HashSet;
+use std::net::Ipv6Addr;
 
 use semver::Version;
 use serde::Deserialize;
@@ -350,12 +351,33 @@ pub fn web_address(url: &str, local: bool) -> bool {
             .filter(|rest| local && is_loopback(rest))
     });
     let Some(rest) = rest else { return false };
-    let host = rest.split(['/', '?']).next().unwrap_or("");
     url.len() <= MAX_URL
-        && host.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '[')
-        && !host.contains('@')
+        && plain_host(rest.split(['/', '?']).next().unwrap_or(""))
         && !url.contains(['#', '\\', '"', ' '])
         && !url.chars().any(hidden)
+}
+
+/// A host in plain ASCII with an optional port. Letters of other alphabets can
+/// look the same, so such a name has to be written in its `xn--` form.
+fn plain_host(host: &str) -> bool {
+    let (right, port) = if let Some(rest) = host.strip_prefix('[') {
+        let Some((address, port)) = rest.split_once(']') else {
+            return false;
+        };
+        (address.parse::<Ipv6Addr>().is_ok(), port)
+    } else {
+        let (name, port) = host.split_at(host.find(':').unwrap_or(host.len()));
+        let right = name.starts_with(|c: char| c.is_ascii_alphanumeric())
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b));
+        (right, port)
+    };
+    let port = port.is_empty()
+        || port.strip_prefix(':').is_some_and(|port| {
+            port.bytes().all(|b| b.is_ascii_digit()) && port.parse::<u16>().is_ok()
+        });
+    right && port
 }
 
 fn is_loopback(rest: &str) -> bool {

@@ -186,8 +186,26 @@ fn addresses() {
         "https:///x",
         "https://-o/x",
         "ftp://example.org",
+        // The first letter i is a Cyrillic one.
+        "https://g\u{456}thub.com/x",
+        "https://github.com%40evil.org/x",
+        "https://github.com;evil.org/x",
+        "https://example.org:/x",
+        "https://example.org:99999/x",
+        "https://example.org:8o/x",
+        "https://[::1/x",
+        "https://[github.com]/x",
+        "https://[::1]evil.org/x",
     ] {
         assert!(!web_address(bad, true), "{bad}");
+    }
+    for good in [
+        "https://example.org:8443/x",
+        "https://xn--gthub-n4a.com/x",
+        "https://[2001:db8::1]:8443/x",
+        "https://192.0.2.1/x",
+    ] {
+        assert!(web_address(good, false), "{good}");
     }
 }
 
