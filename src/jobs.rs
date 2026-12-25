@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, mpsc};
-use std::time::{Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::exewiz::{Ewiz, Installed, refused_replacement};
 use crate::library::{self, Library, Package};
@@ -18,6 +18,20 @@ use crate::setup;
 pub struct Fetched {
     pub library: Option<Library>,
     pub note: Option<String>,
+    /// When the library itself sent this list.
+    pub read: Option<SystemTime>,
+}
+
+impl Fetched {
+    /// Whether the list is too old to install from. An app can have been taken
+    /// out of the library since. A time in the future counts the same way.
+    pub fn old(&self) -> bool {
+        const WEEK: Duration = Duration::from_secs(7 * 86_400);
+        self.read.is_none_or(|then| {
+            let apart = then.elapsed().unwrap_or_else(|error| error.duration());
+            apart > WEEK
+        })
+    }
 }
 
 /// An icon ready for the screen.
@@ -59,6 +73,7 @@ pub fn read_library(cache: &Path, url: &str, local: bool) -> Fetched {
             Fetched {
                 library: Some(library),
                 note: None,
+                read: Some(SystemTime::now()),
             }
         }
         Err(problem) => {
@@ -69,17 +84,24 @@ pub fn read_library(cache: &Path, url: &str, local: bool) -> Fetched {
                 return Fetched {
                     library: None,
                     note: Some(problem),
+                    read: None,
                 };
             };
-            let old = std::fs::metadata(&saved)
+            let read = std::fs::metadata(&saved)
                 .and_then(|meta| meta.modified())
-                .ok()
-                .and_then(|then| SystemTime::now().duration_since(then).ok())
+                .ok();
+            let passed = read
+                .and_then(|then| then.elapsed().ok())
                 .map_or(0, |passed| passed.as_secs());
-            Fetched {
-                note: Some(format!("{problem} Showing the list saved {}.", age(old))),
+            let mut fetched = Fetched {
+                note: Some(format!("{problem} Showing the list saved {}.", age(passed))),
                 library: Some(copy),
+                read,
+            };
+            if let (true, Some(note)) = (fetched.old(), &mut fetched.note) {
+                *note += " It is too old to install or update from.";
             }
+            fetched
         }
     }
 }

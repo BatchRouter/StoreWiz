@@ -49,6 +49,8 @@ pub enum State {
     Update,
     Open,
     Install,
+    /// The list it is in was fetched too long ago.
+    Old,
     /// There is no build for this computer.
     Elsewhere,
 }
@@ -347,18 +349,33 @@ impl Store {
             return State::Update;
         }
         let app = self.app(id);
-        let usable = app.is_some_and(|app| app.package(&self.target).is_some());
-        match self.installed.get(id) {
-            Some(installed) => {
-                if usable && app.is_some_and(|app| app.newer_than(&installed.info.version)) {
-                    State::Update
-                } else {
-                    State::Open
-                }
-            }
-            None if usable => State::Install,
+        if self.installed.contains_key(id) {
+            return if app.is_some_and(|app| self.updatable(app)) {
+                State::Update
+            } else {
+                State::Open
+            };
+        }
+        match app {
+            Some(app) if app.package(&self.target).is_none() => State::Elsewhere,
+            Some(app) if self.old(app) => State::Old,
+            Some(_) => State::Install,
             None => State::Elsewhere,
         }
+    }
+
+    /// Whether the list with this app is too old to install from.
+    fn old(&self, app: &App) -> bool {
+        self.fetched.get(&app.from).is_none_or(Fetched::old)
+    }
+
+    /// Whether this entry is an update that can be installed now.
+    fn updatable(&self, app: &App) -> bool {
+        self.installed
+            .get(&app.id)
+            .is_some_and(|installed| app.newer_than(&installed.info.version))
+            && app.package(&self.target).is_some()
+            && !self.old(app)
     }
 
     /// A newer ExeWiz that StoreWiz can or cannot put in place.
@@ -393,11 +410,7 @@ impl Store {
         let apps = self
             .apps
             .iter()
-            .filter(|app| self.installed.contains_key(&app.id))
-            .filter(|app| {
-                app.package(&self.target).is_some()
-                    && app.newer_than(&self.installed[&app.id].info.version)
-            })
+            .filter(|app| self.updatable(app))
             .map(|app| app.id.clone());
         engine.into_iter().chain(apps).collect()
     }
@@ -451,7 +464,7 @@ impl Store {
             State::Install => self.dialog = Some(Dialog::Install(id.to_owned())),
             State::Update => self.update(vec![id.to_owned()]),
             State::Open => self.open(id),
-            State::Busy | State::Elsewhere => {}
+            State::Busy | State::Old | State::Elsewhere => {}
         }
     }
 
@@ -509,6 +522,10 @@ impl Store {
     fn install(&mut self, id: &str) {
         if id == setup::ID {
             return self.get_engine();
+        }
+        // Things can have changed since the question came up.
+        if !matches!(self.state(id), State::Install | State::Update) {
+            return;
         }
         let Some(app) = self.app(id) else { return };
         let Some(package) = app.package(&self.target) else {

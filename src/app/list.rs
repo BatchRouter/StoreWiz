@@ -281,7 +281,7 @@ impl Store {
             State::Install => (Button::primary(Icon::Extract, "Install"), "Install"),
             State::Update => (Button::primary(Icon::Refresh, "Update"), "Update"),
             State::Open => (Button::secondary(Icon::Open, "Open"), "Open"),
-            State::Elsewhere => {
+            State::Old | State::Elsewhere => {
                 if !large {
                     ui.label(parts::muted(ui, "Unavailable"));
                 }

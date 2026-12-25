@@ -65,7 +65,7 @@ To run your own library, see [the library format](docs/library-format.md). To ge
 
 ### Without a connection
 
-StoreWiz shows the last list it saved and says how old it is. Installed apps open as usual.
+StoreWiz shows the last list it saved and says how old it is. It does not install or update from a list older than 7 days. Installed apps open as usual.
 
 ### Keyboard
 

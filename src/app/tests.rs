@@ -1,5 +1,7 @@
 use super::*;
 use crate::library::tests::{entry, index};
+use std::time::{Duration, SystemTime};
+
 use eframe::egui::{Event, Key, Modifiers, RawInput, pos2, vec2};
 
 fn no_ewiz() -> Option<Ewiz> {
@@ -29,6 +31,7 @@ fn store(folder: &std::path::Path) -> (egui::Context, Store) {
         Fetched {
             library: Some(library),
             note: None,
+            read: Some(SystemTime::now()),
         },
     );
     // Wait for the answer about ExeWiz, then pretend it is there.
@@ -40,6 +43,18 @@ fn store(folder: &std::path::Path) -> (egui::Context, Store) {
     store.reading_icons = true;
     store.apps = library::join(store.fetched.values().filter_map(|f| f.library.as_ref()));
     (context, store)
+}
+
+/// Puts a library that was just read at the end of the list.
+fn add(store: &mut Store, from: &str, apps: Vec<serde_json::Value>) {
+    let fetched = Fetched {
+        library: Some(library::parse(&index(apps), from, false).unwrap()),
+        note: None,
+        read: Some(SystemTime::now()),
+    };
+    store.addresses.push(from.to_owned());
+    store.fetched.insert(from.to_owned(), fetched);
+    store.join();
 }
 
 fn installed(id: &str, version: &str, signer: Option<&str>) -> (String, Installed) {
@@ -196,8 +211,7 @@ fn storewiz_does_not_offer_itself() {
     let folder = tempfile::tempdir().unwrap();
     let (context, mut store) = store(folder.path());
     let own = entry(OWN, "StoreWiz", "99.0.0");
-    let library = library::parse(&index(vec![own]), "https://example.org/own.json", false).unwrap();
-    store.apps.extend(library::join([&library]));
+    add(&mut store, settings::STANDARD_LIBRARY, vec![own]);
     assert!(!store.rows().contains(&OWN.to_owned()));
     store.query = "storewiz".into();
     assert!(store.rows().is_empty());
@@ -327,4 +341,27 @@ fn only_visible_rows_are_drawn_and_keep_their_icons() {
     assert!(store.icons.contains_key(&format!("{:064}", 500)));
     assert!(!store.icons.contains_key(&first));
     assert!(store.icons.len() < 10, "{}", store.icons.len());
+}
+
+#[test]
+fn an_old_list_is_shown_but_nothing_is_installed_from_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let (_, mut store) = store(folder.path());
+    store.installed = [installed("org.example.z", "1.0.0", None)].into();
+    let read = |store: &mut Store, days: u64| {
+        let then = SystemTime::now() - Duration::from_secs(days * 86_400);
+        store.fetched.values_mut().next().unwrap().read = Some(then);
+    };
+    read(&mut store, 6);
+    assert_eq!(store.state("org.example.a"), State::Install);
+    assert_eq!(store.updates(), ["org.example.z"]);
+    // The question was open while the list grew too old.
+    read(&mut store, 8);
+    store.agree(Dialog::Install("org.example.a".into()));
+    store.agree(Dialog::Update(vec!["org.example.z".into()]));
+    assert!(store.tasks.is_empty());
+    assert_eq!(store.state("org.example.a"), State::Old);
+    assert_eq!(store.state("org.example.z"), State::Open);
+    assert!(store.updates().is_empty());
+    assert_eq!(store.rows().len(), 3);
 }

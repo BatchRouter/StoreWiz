@@ -71,8 +71,9 @@ pub struct App {
     pub released: String,
     pub packages: Vec<Package>,
     pub icon: Option<Icon>,
-    /// The name of the library this entry came from.
+    /// The name of the library this entry came from, and its address.
     pub library: String,
+    pub from: String,
 }
 
 impl App {
@@ -302,6 +303,7 @@ fn check(raw: RawApp, library: &str, from: &str, local: bool) -> Option<App> {
             .collect(),
         icon,
         library: library.to_owned(),
+        from: from.to_owned(),
     })
 }
 

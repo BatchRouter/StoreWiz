@@ -90,6 +90,12 @@ impl Store {
                 ),
             );
         }
+        if self.old(&app) {
+            parts::warning(
+                ui,
+                "This list is more than 7 days old, so nothing is installed from it. Press Refresh.",
+            );
+        }
         ui.add_space(12.0);
         ui.add(egui::Label::new(&app.description).wrap());
         ui.add_space(16.0);

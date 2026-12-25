@@ -245,7 +245,22 @@ fn the_saved_library_is_used_without_a_connection() {
         "This library needs a newer StoreWiz. Showing the list saved less than an hour ago."
     );
     std::fs::remove_file(&index).unwrap();
-    assert!(read_library(&cache, &url, true).library.is_some());
+    let saved = read_library(&cache, &url, true);
+    assert!(saved.library.is_some() && !saved.old());
+    let file = std::fs::read_dir(cache.join("libraries")).unwrap().next();
+    let file = std::fs::File::options()
+        .write(true)
+        .open(file.unwrap().unwrap().path())
+        .unwrap();
+    file.set_modified(SystemTime::now() - Duration::from_secs(8 * 86_400))
+        .unwrap();
+    let saved = read_library(&cache, &url, true);
+    assert!(saved.library.is_some() && saved.old());
+    assert!(
+        saved.note.unwrap().ends_with(
+            "Showing the list saved 8 days ago. It is too old to install or update from."
+        )
+    );
 }
 
 #[test]
