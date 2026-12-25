@@ -1,0 +1,28 @@
+{
+  "id": "com.batchrouter.hashwiz",
+  "name": "HashWiz",
+  "summary": "Check that files are complete and find files with the same content.",
+  "description": "HashWiz computes BLAKE3 and SHA-256 checksums, compares files with a checksum list and finds exact duplicates. It has a desktop window and the hwz command.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/HashWiz/",
+  "source": "https://github.com/BatchRouter/HashWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "files"
+  ],
+  "version": "0.2.1",
+  "released": "2026-12-25",
+  "packages": [
+    {
+      "targets": [
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "windows-x64"
+      ],
+      "url": "https://github.com/BatchRouter/HashWiz/releases/download/v0.2.1/HashWiz-Setup.ewz",
+      "size": 64290740,
+      "sha256": "1cfebbfa6fcb8425d4401129f409e4efa7bdf4f3648c72639bc1973a6554e411"
+    }
+  ]
+}

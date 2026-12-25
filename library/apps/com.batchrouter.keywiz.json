@@ -1,0 +1,25 @@
+{
+  "id": "com.batchrouter.keywiz",
+  "name": "KeyWiz",
+  "summary": "Give the ShellWiz actions you use most a shortcut of their own.",
+  "description": "KeyWiz is an editor for the keyboard shortcuts of ShellWiz. This is a preview for Windows 11.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/KeyWiz/",
+  "source": "https://github.com/BatchRouter/KeyWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "system"
+  ],
+  "version": "0.1.5",
+  "released": "2026-12-25",
+  "packages": [
+    {
+      "targets": [
+        "windows-x64"
+      ],
+      "url": "https://github.com/BatchRouter/KeyWiz/releases/download/v0.1.5/KeyWiz-Setup.ewz",
+      "size": 4149453,
+      "sha256": "5945357643b38afce2eff84c78d3e4b7ba5c76ac9379c0fbd48aabf820735062"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "id": "com.batchrouter.filewiz",
+  "name": "FileWiz",
+  "summary": "Open folders in tabs, preview files and stay on the keyboard.",
+  "description": "FileWiz is a file manager with tabs and previews. It copies with the engine of CopyWiz and shows the progress. This is a preview for Windows 11.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/FileWiz/",
+  "source": "https://github.com/BatchRouter/FileWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "files"
+  ],
+  "version": "0.1.6",
+  "released": "2026-12-25",
+  "packages": [
+    {
+      "targets": [
+        "windows-x64"
+      ],
+      "url": "https://github.com/BatchRouter/FileWiz/releases/download/v0.1.6/FileWiz-Setup.ewz",
+      "size": 4670717,
+      "sha256": "9717110cb0c549688405b32058cb0555ffba282370bbed07ff41ff7c4b9e9df2"
+    }
+  ]
+}
