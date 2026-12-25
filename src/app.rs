@@ -89,8 +89,13 @@ pub struct Store {
     /// The person closed the window while ExeWiz was halfway.
     closing: bool,
     errors: HashMap<String, String>,
-    /// `None` while loading, or when the icon could not be read.
+    /// The icons on the screen, by their SHA-256. `None` while loading, or when
+    /// the icon could not be read.
     icons: HashMap<String, Option<TextureHandle>>,
+    /// What this frame shows an icon of.
+    wanted: HashMap<String, library::Icon>,
+    /// One thread at a time reads icons.
+    reading_icons: bool,
 
     pub page: Page,
     /// The app whose details are shown.
@@ -139,6 +144,8 @@ impl Store {
             closing: false,
             errors: HashMap::new(),
             icons: HashMap::new(),
+            wanted: HashMap::new(),
+            reading_icons: false,
             page: Page::Discover,
             shown: None,
             query: String::new(),
@@ -196,6 +203,9 @@ impl Store {
                         self.join();
                     }
                 }
+                Message::IconsRead => self.reading_icons = false,
+                // It has left the screen.
+                Message::Icon { sha256, .. } if !self.icons.contains_key(&sha256) => {}
                 Message::Icon { sha256, picture } => {
                     let texture = picture.map(|picture| {
                         let image =
@@ -257,33 +267,13 @@ impl Store {
         }
     }
 
-    /// Puts the libraries together in the order of the list and asks for the
-    /// icons that are not there yet.
+    /// Puts the libraries together in the order of the list.
     fn join(&mut self) {
         self.apps = library::join(
             self.addresses
                 .iter()
                 .filter_map(|url| self.fetched.get(url)?.library.as_ref()),
         );
-        let wanted: Vec<library::Icon> = self
-            .apps
-            .iter()
-            .filter_map(|app| app.icon.clone())
-            .filter(|icon| !self.icons.contains_key(&icon.sha256))
-            .collect();
-        for icon in &wanted {
-            self.icons.insert(icon.sha256.clone(), None);
-        }
-        if !wanted.is_empty() {
-            let (cache, local) = (self.folders.cache.clone(), self.local);
-            self.sender.spawn(move |sender| {
-                for icon in wanted {
-                    let picture = jobs::read_icon(&cache, &icon, local);
-                    let sha256 = icon.sha256;
-                    sender.post(Message::Icon { sha256, picture });
-                }
-            });
-        }
         if let Page::Category(category) = self.page
             && !self.has_category(category)
         {
@@ -315,8 +305,34 @@ impl Store {
             .unwrap_or_else(|| id.to_owned())
     }
 
-    fn icon(&self, app: Option<&App>) -> Option<&TextureHandle> {
-        self.icons.get(&app?.icon.as_ref()?.sha256)?.as_ref()
+    /// The icon to draw now, if it is there already.
+    fn icon(&mut self, id: &str) -> Option<TextureHandle> {
+        let icon = self.app(id)?.icon.clone()?;
+        let texture = self.icons.get(&icon.sha256).cloned().flatten();
+        self.wanted.insert(icon.sha256.clone(), icon);
+        texture
+    }
+
+    /// Asks for the icons this frame missed, and lets go of those that have left
+    /// the screen. A library can list thousands.
+    fn load_icons(&mut self) {
+        let mut wanted = std::mem::take(&mut self.wanted);
+        self.icons.retain(|sha256, _| wanted.contains_key(sha256));
+        wanted.retain(|sha256, _| !self.icons.contains_key(sha256));
+        if self.reading_icons || wanted.is_empty() {
+            return;
+        }
+        self.reading_icons = true;
+        self.icons
+            .extend(wanted.keys().map(|sha256| (sha256.clone(), None)));
+        let (cache, local) = (self.folders.cache.clone(), self.local);
+        self.sender.spawn(move |sender| {
+            for (sha256, icon) in wanted {
+                let picture = jobs::read_icon(&cache, &icon, local);
+                sender.post(Message::Icon { sha256, picture });
+            }
+            sender.post(Message::IconsRead);
+        });
     }
 
     fn package(&self, id: &str) -> Option<&Package> {

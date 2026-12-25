@@ -35,8 +35,9 @@ fn store(folder: &std::path::Path) -> (egui::Context, Store) {
     let first = store.events.recv().unwrap();
     assert!(matches!(first, Message::Installed(None, None)));
     store.engine = Engine::Here;
-    // No test downloads the real ExeWiz.
+    // No test downloads the real ExeWiz or an icon.
     store.set_up = true;
+    store.reading_icons = true;
     store.apps = library::join(store.fetched.values().filter_map(|f| f.library.as_ref()));
     (context, store)
 }
@@ -159,6 +160,7 @@ fn typing_searches_and_the_keys_move_open_and_go_back() {
     let (context, mut store) = store(folder.path());
     frame(&context, &mut store, 900.0, Vec::new());
     press(&context, &mut store, Key::ArrowDown);
+    assert_eq!(store.selected, 1);
     press(&context, &mut store, Key::ArrowDown);
     assert_eq!(store.selected, 2);
     press(&context, &mut store, Key::ArrowUp);
@@ -288,4 +290,41 @@ fn an_update_says_who_publishes_it_and_where_it_comes_from() {
     assert!(lines.iter().any(|line| line.starts_with("Publisher: ")));
     store.installed = [installed("org.example.z", "1.0.0", Some("key"))].into();
     assert!(store.sources(&["org.example.z".into()]).is_empty());
+}
+
+#[test]
+fn only_visible_rows_are_drawn_and_keep_their_icons() {
+    let folder = tempfile::tempdir().unwrap();
+    let (context, mut store) = store(folder.path());
+    let apps = (0..1000)
+        .map(|n| {
+            let mut app = entry(&format!("org.example.a{n:04}"), &format!("{n:04}"), "1.0.0");
+            app["icon"]["sha256"] = serde_json::json!(format!("{n:064}"));
+            app
+        })
+        .collect();
+    // Nothing answers at this address.
+    store.local = true;
+    let library = library::parse(&index(apps), "http://127.0.0.1:1/index.json", true).unwrap();
+    let from = &store.addresses[0];
+    store.fetched.get_mut(from).unwrap().library = Some(library);
+    store.join();
+    store.reading_icons = false;
+    frame(&context, &mut store, 900.0, Vec::new());
+    let first = format!("{:064}", 0);
+    assert!(store.icons.contains_key(&first));
+    assert!(store.icons.len() < 10, "{}", store.icons.len());
+    // The keys reach a row that was not drawn before.
+    store.selected = 500;
+    store.focus_row = true;
+    for _ in 0..100 {
+        store.reading_icons = false;
+        frame(&context, &mut store, 900.0, Vec::new());
+    }
+    assert!(!store.focus_row);
+    let row = egui::Id::new(("storewiz-row", "org.example.a0500"));
+    assert!(context.memory(|memory| memory.has_focus(row)));
+    assert!(store.icons.contains_key(&format!("{:064}", 500)));
+    assert!(!store.icons.contains_key(&first));
+    assert!(store.icons.len() < 10, "{}", store.icons.len());
 }

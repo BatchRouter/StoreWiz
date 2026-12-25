@@ -32,8 +32,12 @@ impl Store {
         let name = self.name(id);
         ui.horizontal(|ui| {
             let (rect, _) = ui.allocate_exact_size(vec2(64.0, 64.0), Sense::hover());
-            let texture = self.icon(app.as_ref());
-            parts::icon(ui, Rect::from_min_size(rect.min, rect.size()), texture);
+            let texture = self.icon(id);
+            parts::icon(
+                ui,
+                Rect::from_min_size(rect.min, rect.size()),
+                texture.as_ref(),
+            );
             ui.add_space(8.0);
             ui.vertical(|ui| {
                 ui.add_space(6.0);

@@ -380,6 +380,8 @@ pub enum Message {
         sha256: String,
         picture: Option<Picture>,
     },
+    /// All icons that were asked for have been sent.
+    IconsRead,
     /// `None`: ExeWiz is not on this computer.
     Installed(Option<Result<Vec<Installed>, String>>, Option<Ewiz>),
     /// The ExeWiz that is here and the newest one there is.
