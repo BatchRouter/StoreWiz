@@ -4,7 +4,9 @@ use eframe::egui::{self, Event, Frame, Id, Key, Margin, Modifiers, Ui, vec2};
 use wiz_ui::{Button, Header, Icon, motion};
 
 use super::{Engine, Page, Store, parts};
+use crate::jobs::Stage;
 use crate::library::CATEGORIES;
+use crate::setup;
 
 const NARROW: f32 = 660.0;
 
@@ -43,6 +45,13 @@ impl Store {
                 });
             });
         let frame = |fill, margin| Frame::new().fill(fill).inner_margin(Margin::same(margin));
+        if self.closing {
+            egui::Panel::bottom("storewiz-closing")
+                .frame(frame(palette.bg, 10))
+                .show_inside(ui, |ui| {
+                    ui.label("StoreWiz closes by itself when this step is done.");
+                });
+        }
         if self.engine == Engine::Missing {
             egui::CentralPanel::default()
                 .frame(frame(palette.panel, 24))
@@ -73,26 +82,55 @@ impl Store {
         self.dialogs(ui.ctx());
     }
 
+    /// ExeWiz is on its way, or did not arrive.
     fn missing(&mut self, ui: &mut Ui) {
+        let running = self
+            .tasks
+            .get(setup::ID)
+            .map(|(_, control)| (parts::progress(control, None).0, control.stage()));
+        let problem = self.errors.get(setup::ID).cloned();
         parts::centered(ui, 360.0, |ui| {
-            parts::heading(ui, "ExeWiz is needed");
+            let title = if running.is_some() {
+                "Setting up ExeWiz"
+            } else {
+                "ExeWiz is needed"
+            };
+            parts::heading(ui, title);
             ui.add_space(4.0);
             ui.label(parts::muted(
                 ui,
-                "StoreWiz installs and opens apps with ExeWiz. Install ExeWiz, then check again.",
+                "StoreWiz installs and opens apps with ExeWiz.",
             ));
             ui.add_space(12.0);
+            if let Some((words, stage)) = running {
+                ui.spinner();
+                ui.add_space(8.0);
+                ui.label(words);
+                ui.add_space(12.0);
+                if stage == Stage::Downloading
+                    && ui.add(Button::secondary(Icon::Close, "Cancel")).clicked()
+                {
+                    self.cancel(setup::ID);
+                }
+                return;
+            }
+            if let Some(problem) = problem {
+                ui.add(egui::Label::new(problem).wrap());
+                ui.add_space(12.0);
+            }
             // One under the other, so that both sit in the middle.
-            if ui.add(Button::primary(Icon::Open, "Get ExeWiz")).clicked() {
-                ui.ctx()
-                    .open_url(egui::OpenUrl::new_tab(crate::exewiz::DOWNLOAD_PAGE));
+            if ui
+                .add(Button::primary(Icon::Extract, "Set up ExeWiz"))
+                .clicked()
+            {
+                self.get_engine();
             }
             ui.add_space(4.0);
             if ui
-                .add(Button::secondary(Icon::Refresh, "Check again"))
+                .add(Button::secondary(Icon::Open, "Download page"))
                 .clicked()
             {
-                self.refresh();
+                ui.ctx().open_url(egui::OpenUrl::new_tab(setup::PAGE));
             }
         });
     }
@@ -104,7 +142,7 @@ impl Store {
                 pages.push((Page::Category(key), category_icon(key), name.to_owned()));
             }
         }
-        let updates = self.updates().len();
+        let updates = self.updates().len() + self.elsewhere().len();
         let updates = if updates > 0 {
             format!("Updates ({updates})")
         } else {

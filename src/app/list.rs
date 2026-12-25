@@ -9,6 +9,7 @@ use wiz_ui::{Button, Icon};
 use super::view::search_id;
 use super::{Page, State, Store, parts};
 use crate::library::CATEGORIES;
+use crate::setup;
 
 const ROW: f32 = 64.0;
 const ACTION: f32 = 100.0;
@@ -106,6 +107,14 @@ impl Store {
         if let Some(problem) = &self.list_problem {
             parts::warning(ui, problem);
         }
+        if self.page == Page::Updates {
+            for (name, newest, here, page) in self.elsewhere() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(format!("{name} {newest} is out. You have {here}."));
+                    ui.hyperlink_to("Download page", page);
+                });
+            }
+        }
     }
 
     fn empty(&mut self, ui: &mut Ui) {
@@ -115,6 +124,7 @@ impl Store {
         } else {
             match self.page {
                 Page::Installed => "Apps you install show up here.",
+                Page::Updates if !self.elsewhere().is_empty() => "No updates for your apps.",
                 Page::Updates => "Everything is up to date.",
                 _ if loading => "Getting the list of apps.",
                 _ if self.addresses.is_empty() => "Add a library to see apps.",
@@ -210,7 +220,7 @@ impl Store {
                 .layout(Layout::right_to_left(Align::Center)),
         );
         self.action(&mut side, id, false);
-        if response.clicked() {
+        if response.clicked() && id != setup::ID {
             self.selected = at;
             self.shown = Some(id.to_owned());
         }
@@ -218,6 +228,12 @@ impl Store {
 
     /// The second line of a row.
     fn line(&self, id: &str) -> String {
+        if id == setup::ID {
+            return self
+                .versions
+                .as_ref()
+                .map_or(String::new(), |v| format!("{} to {}", v.here, v.newest));
+        }
         let Some(app) = self.app(id) else {
             let version = &self.installed[id].info.version;
             return format!("Version {version}. Not in your libraries.");

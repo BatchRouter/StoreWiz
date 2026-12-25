@@ -133,7 +133,16 @@ pub fn progress(control: &Control, total: Option<u64>) -> (String, Option<f32>) 
 
 pub fn download(done: u64, total: u64, seconds: f64) -> (String, Option<f32>) {
     if total == 0 {
-        return ("Downloading.".to_owned(), None);
+        let text = match (done, seconds >= 1.0) {
+            (0, _) => "Downloading.".to_owned(),
+            (_, false) => size(done),
+            (_, true) => format!(
+                "{} · {}/s",
+                size(done),
+                size((done as f64 / seconds) as u64)
+            ),
+        };
+        return (text, None);
     }
     let part = (done as f32 / total as f32).min(1.0);
     let mut text = format!("{}%", (part * 100.0) as u32);
@@ -210,6 +219,13 @@ impl Store {
                         let names: Vec<_> = ids.iter().map(|id| self.name(id)).collect();
                         say(ui, &names.join(", "));
                     }
+                    // A long list scrolls, so the buttons stay in the window.
+                    let room = (ui.ctx().content_rect().height() - 300.0).max(80.0);
+                    egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
+                        for line in self.sources(ids) {
+                            say(ui, &line);
+                        }
+                    });
                 }
                 Dialog::Remove(_) => say(
                     ui,
