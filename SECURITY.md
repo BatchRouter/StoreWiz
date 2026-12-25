@@ -12,6 +12,7 @@ Say what you did, what happened and which version you used. For a listed program
 * It checks every download's size and SHA-256 before ExeWiz sees it.
 * It checks that the package has the listed id and version before installing.
 * It installs only after you choose to.
+* It takes updates only from the library an app came from, and asks before it changes that library.
 
 ## What it does not protect
 

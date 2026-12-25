@@ -18,7 +18,7 @@ A library is an `index.json` file with icons next to it. Any web server with htt
 
 | Field | Meaning |
 | --- | --- |
-| `id` | Lowercase letters, digits and hyphens in parts split by dots, at most 100 characters. It matches the id inside the package and the name of the JSON file. |
+| `id` | Lowercase letters, digits and hyphens in parts split by dots, at most 100 characters. It matches the id inside the package and the name of the JSON file. StoreWiz leaves out ids that start with `com.batchrouter.` when another library than the standard one lists them. |
 | `name` | At most 60 characters. |
 | `summary` | One line, at most 90 characters. |
 | `description` | A few sentences, at most 1000 characters. |

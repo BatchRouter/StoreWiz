@@ -74,6 +74,7 @@ impl Setup {
             action: Action::Install {
                 package,
                 version: version.parse().unwrap(),
+                from: String::new(),
                 replace,
             },
             control: Arc::default(),
@@ -200,6 +201,7 @@ fn another_window_keeps_its_download() {
         action: Action::Install {
             package,
             version: "1.0.0".parse().unwrap(),
+            from: String::new(),
             replace: None,
         },
         control: Arc::default(),

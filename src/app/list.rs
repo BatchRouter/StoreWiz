@@ -62,13 +62,19 @@ impl Store {
         ui.horizontal(|ui| {
             ui.set_min_height(wiz_ui::CONTROL_HEIGHT);
             parts::heading(ui, self.title());
-            if self.page == Page::Updates && self.query.is_empty() && rows.len() > 1 {
+            let mut all = Vec::new();
+            if self.page == Page::Updates && self.query.is_empty() {
+                all.clone_from(&rows);
+                // An update from another library has a question of its own.
+                all.retain(|id| !self.switches_library(id));
+            }
+            if all.len() > 1 {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui
                         .add(Button::primary(Icon::Extract, "Update all"))
                         .clicked()
                     {
-                        self.update(rows.clone());
+                        self.update(all);
                     }
                 });
             }

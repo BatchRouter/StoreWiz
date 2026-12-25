@@ -41,7 +41,7 @@ fn store(folder: &std::path::Path) -> (egui::Context, Store) {
     // No test downloads the real ExeWiz or an icon.
     store.set_up = true;
     store.reading_icons = true;
-    store.apps = library::join(store.fetched.values().filter_map(|f| f.library.as_ref()));
+    store.join();
     (context, store)
 }
 
@@ -55,6 +55,17 @@ fn add(store: &mut Store, from: &str, apps: Vec<serde_json::Value>) {
     store.addresses.push(from.to_owned());
     store.fetched.insert(from.to_owned(), fetched);
     store.join();
+}
+
+/// Notes that these apps came from the made-up library.
+fn came_from_it(store: &mut Store, apps: &[(&str, &str)]) {
+    for (id, version) in apps {
+        let origin = Origin {
+            library: store.addresses[0].clone(),
+            version: (*version).to_owned(),
+        };
+        store.origins.insert((*id).to_owned(), origin);
+    }
 }
 
 fn installed(id: &str, version: &str, signer: Option<&str>) -> (String, Installed) {
@@ -104,6 +115,7 @@ fn what_each_button_does() {
         installed("org.example.mine", "1.0.0", None),
     ]
     .into();
+    came_from_it(&mut store, &[("org.example.z", "1.0.0")]);
     assert_eq!(store.state("org.example.z"), State::Update);
     assert_eq!(store.state("org.example.mine"), State::Open);
     assert_eq!(store.updates(), ["org.example.z"]);
@@ -127,6 +139,7 @@ fn a_signed_copy_updates_without_a_question() {
     let folder = tempfile::tempdir().unwrap();
     let (_, mut store) = store(folder.path());
     store.installed = [installed("org.example.z", "1.0.0", Some("key"))].into();
+    came_from_it(&mut store, &[("org.example.z", "1.0.0")]);
     store.press("org.example.z");
     assert_eq!(store.dialog, None);
     assert_eq!(store.state("org.example.z"), State::Busy);
@@ -153,6 +166,7 @@ fn every_page_draws_from_the_smallest_window_up() {
         for dialog in [
             Dialog::Install("org.example.a".into()),
             Dialog::Update(vec!["org.example.z".into(), "org.example.a".into()]),
+            Dialog::Switch("org.example.z".into()),
             Dialog::Remove("org.example.z".into()),
         ] {
             store.dialog = Some(dialog);
@@ -301,6 +315,7 @@ fn an_update_says_who_publishes_it_and_where_it_comes_from() {
     let lines = store.sources(&["org.example.z".into()]);
     let url = &store.package("org.example.z").unwrap().url;
     assert!(lines.contains(&format!("Downloaded from: {url}")));
+    assert!(lines.contains(&"Library: https://example.org/index.json (Test)".to_owned()));
     assert!(lines.iter().any(|line| line.starts_with("Publisher: ")));
     store.installed = [installed("org.example.z", "1.0.0", Some("key"))].into();
     assert!(store.sources(&["org.example.z".into()]).is_empty());
@@ -348,6 +363,7 @@ fn an_old_list_is_shown_but_nothing_is_installed_from_it() {
     let folder = tempfile::tempdir().unwrap();
     let (_, mut store) = store(folder.path());
     store.installed = [installed("org.example.z", "1.0.0", None)].into();
+    came_from_it(&mut store, &[("org.example.z", "1.0.0")]);
     let read = |store: &mut Store, days: u64| {
         let then = SystemTime::now() - Duration::from_secs(days * 86_400);
         store.fetched.values_mut().next().unwrap().read = Some(then);
@@ -364,4 +380,140 @@ fn an_old_list_is_shown_but_nothing_is_installed_from_it() {
     assert_eq!(store.state("org.example.z"), State::Open);
     assert!(store.updates().is_empty());
     assert_eq!(store.rows().len(), 3);
+}
+
+const OTHER: &str = "https://other.example/index.json";
+
+/// The standard library has `a`, `both` and nothing else. Another one has newer
+/// versions of `both` and `other`.
+fn two_libraries(folder: &std::path::Path) -> (egui::Context, Store) {
+    let (context, mut store) = store(folder);
+    store.addresses.clear();
+    let version = |id: &str, version: &str| entry(&format!("org.example.{id}"), id, version);
+    let theirs = vec![version("both", "9.0.0"), version("other", "9.0.0")];
+    add(&mut store, OTHER, theirs);
+    let ours = vec![version("a", "2.0.0"), version("both", "2.0.0")];
+    add(&mut store, STANDARD_LIBRARY, ours);
+    (context, store)
+}
+
+/// All words on the screen.
+fn words(context: &egui::Context, store: &mut Store) -> String {
+    fn read(shape: &egui::Shape, all: &mut String) {
+        match shape {
+            egui::Shape::Text(text) => *all += &format!("{}\n", text.galley.text()),
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| read(shape, all)),
+            _ => {}
+        }
+    }
+    let mut all = String::new();
+    // A question is measured in its first frame and drawn in the second.
+    for _ in 0..2 {
+        let input = RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                pos2(0.0, 0.0),
+                vec2(900.0, 700.0),
+            )),
+            ..Default::default()
+        };
+        let output = context.run_ui(input, |ui| store.render(ui));
+        all.clear();
+        for shape in &output.shapes {
+            read(&shape.shape, &mut all);
+        }
+    }
+    all
+}
+
+#[test]
+fn updates_come_from_the_library_an_app_came_from() {
+    let folder = tempfile::tempdir().unwrap();
+    let (_, mut store) = two_libraries(folder.path());
+    // The other library is higher in the list, so a new install takes its entry.
+    assert_eq!(store.app("org.example.both").unwrap().from, OTHER);
+    let from = |library: &str| Origin {
+        library: library.into(),
+        version: "1.0.0".into(),
+    };
+    store.installed = [installed("org.example.both", "1.0.0", None)].into();
+    // Without a note the standard library counts, because it lists the app.
+    store.join();
+    let app = store.app("org.example.both").unwrap();
+    assert_eq!(
+        (app.from.as_str(), app.version.major),
+        (STANDARD_LIBRARY, 2)
+    );
+    assert_eq!(store.updates(), ["org.example.both"]);
+    assert!(!store.switches_library("org.example.both"));
+    store.origins = [("org.example.both".into(), from(OTHER))].into();
+    store.join();
+    assert_eq!(store.app("org.example.both").unwrap().from, OTHER);
+    assert_eq!(store.updates(), ["org.example.both"]);
+    // Nobody else steps in when the app has left its library.
+    store.origins = [("org.example.both".into(), from("https://gone.example/"))].into();
+    store.join();
+    assert!(store.app("org.example.both").is_none() && store.updates().is_empty());
+    assert_eq!(store.state("org.example.both"), State::Open);
+}
+
+#[test]
+fn another_library_takes_over_only_after_a_question() {
+    let folder = tempfile::tempdir().unwrap();
+    let (context, mut store) = two_libraries(folder.path());
+    let (queue, waiting) = mpsc::channel();
+    store.queue = queue;
+    store.installed = [
+        installed("org.example.a", "1.0.0", None),
+        installed("org.example.both", "1.0.0", None),
+        installed("org.example.other", "1.0.0", None),
+    ]
+    .into();
+    store.join();
+    assert_eq!(store.updates().len(), 3);
+    // Update all leaves it out.
+    store.agree(Dialog::Update(store.updates()));
+    let all: Vec<String> = waiting.try_iter().map(|task| task.id).collect();
+    assert_eq!(all, ["org.example.a", "org.example.both"]);
+    store.go(Page::Updates);
+    store.press("org.example.other");
+    assert_eq!(
+        store.dialog,
+        Some(Dialog::Switch("org.example.other".into()))
+    );
+    let shown = words(&context, &mut store);
+    assert!(
+        shown.contains(&format!("Library: {OTHER} (Test)")),
+        "{shown}"
+    );
+    store.agree(Dialog::Switch("org.example.other".into()));
+    let task = waiting.try_recv().unwrap();
+    // From now on it belongs to the other library, also after a restart.
+    finished(&store, &task.id, &task.control, Ok(()));
+    store.poll(&context);
+    store.installed = [installed("org.example.other", "9.0.0", None)].into();
+    assert_eq!(store.origin("org.example.other"), Some(OTHER));
+    assert_eq!(settings::origins(folder.path()), store.origins);
+}
+
+#[test]
+fn nobody_takes_over_while_the_standard_library_is_unread() {
+    let folder = tempfile::tempdir().unwrap();
+    let (context, mut store) = two_libraries(folder.path());
+    store
+        .fetched
+        .insert(STANDARD_LIBRARY.into(), Fetched::default());
+    store.installed = [installed("org.example.both", "1.0.0", None)].into();
+    store.join();
+    assert!(store.updates().is_empty());
+    store.press("org.example.both");
+    store.agree(Dialog::Switch("org.example.both".into()));
+    assert!(store.dialog.is_none() && store.tasks.is_empty());
+    // A new app can be installed. The question says what is not known.
+    store.press("org.example.other");
+    let shown = words(&context, &mut store);
+    assert!(
+        shown.contains(&format!("Library: {OTHER} (Test)")),
+        "{shown}"
+    );
+    assert!(shown.contains("The standard library could not be read"));
 }

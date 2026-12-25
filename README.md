@@ -61,6 +61,8 @@ StoreWiz updates the ExeWiz it set up. If yours came from a Linux package, Store
 
 A library is one `index.json` file on a web server. Open Libraries, paste the https address and choose Add. When two libraries list the same app, the one higher in the list counts. Add only libraries you trust, because their keeper chooses what you are offered.
 
+An installed app gets its updates only from the library it came from. If StoreWiz does not know that library, the standard library counts when it lists the app. Otherwise StoreWiz asks before it takes the app from another library. Only the standard library can list BatchRouter's own apps.
+
 To run your own library, see [the library format](docs/library-format.md). To get an app into the standard one, see [how to add an app](docs/add-an-app.md).
 
 ### Without a connection

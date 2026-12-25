@@ -17,7 +17,7 @@ use crate::exewiz::{Ewiz, Installed};
 use crate::jobs::{self, Action, Control, Fetched, Message, Sender, Stage, Task, Versions};
 use crate::library::{self, App, Package};
 use crate::net::Failure;
-use crate::settings::{self, Folders};
+use crate::settings::{self, Folders, Origin, Origins, STANDARD_LIBRARY};
 use crate::setup;
 
 /// StoreWiz's own id in the library, and where its releases are.
@@ -39,6 +39,8 @@ pub enum Dialog {
     Install(String),
     /// Updates that remove the old copy first.
     Update(Vec<String>),
+    /// An update from a library that the installed copy did not come from.
+    Switch(String),
     Remove(String),
 }
 
@@ -85,6 +87,8 @@ pub struct Store {
     set_up: bool,
     versions: Option<Versions>,
     pub installed: HashMap<String, Installed>,
+    /// Which library each app came from.
+    origins: Origins,
     list_problem: Option<String>,
 
     tasks: HashMap<String, (Action, Arc<Control>)>,
@@ -123,6 +127,7 @@ impl Store {
         let sender = Sender { send, context };
         let queue = sender.queue(find, folders.cache.clone(), local);
         let addresses = settings::load(&folders.config, local);
+        let origins = settings::origins(&folders.config);
         let mut store = Self {
             folders,
             local,
@@ -141,6 +146,7 @@ impl Store {
             set_up: false,
             versions: None,
             installed: HashMap::new(),
+            origins,
             list_problem: None,
             tasks: HashMap::new(),
             closing: false,
@@ -230,6 +236,7 @@ impl Store {
                                 .into_iter()
                                 .map(|app| (app.info.id.clone(), app))
                                 .collect();
+                            self.join();
                         }
                         Some(Err(problem)) => self.list_problem = Some(problem),
                         None => {
@@ -247,8 +254,11 @@ impl Store {
                     result,
                 } => {
                     let current = self.tasks.get(&id);
-                    if current.is_some_and(|(_, known)| Arc::ptr_eq(known, &control)) {
-                        self.tasks.remove(&id);
+                    if current.is_some_and(|(_, known)| Arc::ptr_eq(known, &control))
+                        && let Some((action, _)) = self.tasks.remove(&id)
+                        && result.is_ok()
+                    {
+                        self.note_origin(&id, action);
                     }
                     if id == setup::ID {
                         self.versions = None;
@@ -269,12 +279,59 @@ impl Store {
         }
     }
 
-    /// Puts the libraries together in the order of the list.
+    fn note_origin(&mut self, id: &str, action: Action) {
+        let origin = match action {
+            Action::Install { version, from, .. } => Some(Origin {
+                library: from,
+                version: version.to_string(),
+            }),
+            Action::Remove => None,
+            Action::Engine => return,
+        };
+        self.origins = settings::note_origin(&self.folders.config, id, origin);
+        self.join();
+    }
+
+    /// The library that the installed copy of an app came from, if that is known.
+    fn origin(&self, id: &str) -> Option<&str> {
+        let installed = &self.installed.get(id)?.info.version;
+        self.origins
+            .get(id)
+            .filter(|origin| origin.version == *installed)
+            .map(|origin| origin.library.as_str())
+    }
+
+    /// Whether `app` is installed and nothing says that it came from this library.
+    /// A copy without a note counts as one from the standard library.
+    fn switches(&self, app: &App) -> bool {
+        self.installed.contains_key(&app.id)
+            && self.origin(&app.id).is_none()
+            && app.from != STANDARD_LIBRARY
+    }
+
+    fn switches_library(&self, id: &str) -> bool {
+        self.app(id).is_some_and(|app| self.switches(app))
+    }
+
+    /// Whether the standard library is in the list, but what it has is not known.
+    fn standard_unread(&self) -> bool {
+        let read = |url| self.fetched.get(url).is_some_and(|f| f.library.is_some());
+        self.addresses
+            .iter()
+            .any(|url| url == STANDARD_LIBRARY && !read(url))
+    }
+
+    /// Puts the libraries together in the order of the list. An installed app is
+    /// taken only from the library it came from.
     fn join(&mut self) {
         self.apps = library::join(
             self.addresses
                 .iter()
                 .filter_map(|url| self.fetched.get(url)?.library.as_ref()),
+            |app| match self.origin(&app.id) {
+                Some(from) => (app.from == from).then_some(true),
+                None => Some(app.from == STANDARD_LIBRARY && self.installed.contains_key(&app.id)),
+            },
         );
         if let Page::Category(category) = self.page
             && !self.has_category(category)
@@ -376,6 +433,8 @@ impl Store {
             .is_some_and(|installed| app.newer_than(&installed.info.version))
             && app.package(&self.target).is_some()
             && !self.old(app)
+            // It can be an app of the standard library.
+            && !(self.switches(app) && self.standard_unread())
     }
 
     /// A newer ExeWiz that StoreWiz can or cannot put in place.
@@ -484,15 +543,18 @@ impl Store {
             if ids.len() > 1 {
                 lines.push(app.name.clone());
             }
-            lines.push(format!("Publisher: {}", app.publisher));
-            lines.push(format!("Downloaded from: {}", package.url));
+            lines.extend(parts::source(app, package));
         }
         lines
     }
 
     /// Updates that have to remove the old copy are asked about first.
     pub fn update(&mut self, ids: Vec<String>) {
-        if ids.iter().any(|id| self.unsigned(id)) {
+        if let [id] = ids.as_slice()
+            && self.switches_library(id)
+        {
+            self.dialog = Some(Dialog::Switch(id.clone()));
+        } else if ids.iter().any(|id| self.unsigned(id)) {
             self.dialog = Some(Dialog::Update(ids));
         } else {
             for id in ids {
@@ -504,10 +566,13 @@ impl Store {
     /// Carries out what the person agreed to.
     pub fn agree(&mut self, dialog: Dialog) {
         match dialog {
-            Dialog::Install(id) => self.install(&id),
+            Dialog::Install(id) | Dialog::Switch(id) => self.install(&id),
             Dialog::Update(ids) => {
                 for id in ids {
-                    self.install(&id);
+                    // This needs a question of its own.
+                    if !self.switches_library(&id) {
+                        self.install(&id);
+                    }
                 }
             }
             Dialog::Remove(id) => self.start_task(&id, Action::Remove),
@@ -534,6 +599,7 @@ impl Store {
         let action = Action::Install {
             package: package.clone(),
             version: app.version.clone(),
+            from: app.from.clone(),
             replace: self.installed.get(id).cloned(),
         };
         self.start_task(id, action);
@@ -625,8 +691,7 @@ impl Store {
     }
 
     pub fn restore_library(&mut self) {
-        self.addresses
-            .insert(0, settings::STANDARD_LIBRARY.to_owned());
+        self.addresses.insert(0, STANDARD_LIBRARY.to_owned());
         self.address_problem = settings::save(&self.folders.config, &self.addresses).err();
         self.refresh();
     }

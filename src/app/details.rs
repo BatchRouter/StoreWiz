@@ -111,7 +111,7 @@ impl Store {
             fact(ui, "Computers", &app.computers());
             fact(ui, "License", &app.license);
             fact(ui, "Publisher", &app.publisher);
-            fact(ui, "Library", &app.library);
+            fact(ui, "Library", &format!("{} ({})", app.from, app.library));
             link(ui, "Web page", &app.homepage);
             link(ui, "Source code", &app.source);
             if let Some(package) = &package {

@@ -217,6 +217,8 @@ pub enum Action {
     Install {
         package: Package,
         version: semver::Version,
+        /// The address of the library that lists it.
+        from: String,
         /// The copy that is installed now, for an update. The person has agreed
         /// that it may be removed first.
         replace: Option<Installed>,
@@ -252,6 +254,7 @@ pub fn perform(task: &Task, ewiz: Option<&Ewiz>, cache: &Path, local: bool) -> R
             package,
             version,
             replace,
+            ..
         } => (package, version, replace),
     };
     let ewiz = ewiz.ok_or_else(missing)?;
