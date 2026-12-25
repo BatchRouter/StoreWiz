@@ -32,8 +32,12 @@ impl Store {
         let name = self.name(id);
         ui.horizontal(|ui| {
             let (rect, _) = ui.allocate_exact_size(vec2(64.0, 64.0), Sense::hover());
-            let texture = self.icon(app.as_ref());
-            parts::icon(ui, Rect::from_min_size(rect.min, rect.size()), texture);
+            let texture = self.icon(id);
+            parts::icon(
+                ui,
+                Rect::from_min_size(rect.min, rect.size()),
+                texture.as_ref(),
+            );
             ui.add_space(8.0);
             ui.vertical(|ui| {
                 ui.add_space(6.0);
@@ -86,6 +90,12 @@ impl Store {
                 ),
             );
         }
+        if self.old(&app) {
+            parts::warning(
+                ui,
+                "This list is more than 7 days old, so nothing is installed from it. Press Refresh.",
+            );
+        }
         ui.add_space(12.0);
         ui.add(egui::Label::new(&app.description).wrap());
         ui.add_space(16.0);
@@ -101,7 +111,7 @@ impl Store {
             fact(ui, "Computers", &app.computers());
             fact(ui, "License", &app.license);
             fact(ui, "Publisher", &app.publisher);
-            fact(ui, "Library", &app.library);
+            fact(ui, "Library", &format!("{} ({})", app.from, app.library));
             link(ui, "Web page", &app.homepage);
             link(ui, "Source code", &app.source);
             if let Some(package) = &package {

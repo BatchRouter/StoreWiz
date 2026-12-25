@@ -7,9 +7,6 @@ use std::process::{Output, Stdio};
 
 use serde::Deserialize;
 
-/// Where to get ExeWiz.
-pub const DOWNLOAD_PAGE: &str = "https://github.com/BatchRouter/ExeWiz/releases/latest";
-
 /// What `ewiz list` and `ewiz inspect` say about a package.
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct Info {
@@ -113,6 +110,12 @@ impl Ewiz {
         }
     }
 
+    pub fn version(&self) -> Option<semver::Version> {
+        let out = self.ok(&["--version".as_ref()]).ok()?;
+        let out = String::from_utf8_lossy(&out);
+        semver::Version::parse(out.split_whitespace().last()?).ok()
+    }
+
     /// The apps ExeWiz has installed for this account.
     pub fn list(&self) -> Result<Vec<Installed>, String> {
         let out = self.ok(&["list".as_ref()])?;
@@ -151,6 +154,12 @@ impl Ewiz {
 /// Whether ExeWiz refused to put a package over the copy it has.
 pub fn refused_replacement(message: &str) -> bool {
     message.contains("cannot replace the installed copy")
+}
+
+/// Whether ExeWiz did nothing because another of its operations is running, for
+/// example an app that is being opened.
+pub fn busy(message: &str) -> bool {
+    message.contains("Another ExeWiz operation is in progress")
 }
 
 /// The line of ExeWiz's error that says what happened, without hidden

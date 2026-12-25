@@ -1,52 +1,114 @@
-# StoreWiz
-
-StoreWiz is a desktop app that finds, installs, updates and removes programs packed as `.ewz` files. It reads its list of programs from a library. A library is one `index.json` file on a web server.
-
-![StoreWiz showing the first library](docs/store.png)
-
-This repository holds the app and the first library. The library lists tools from BatchRouter.
-
-## What you need
-
-StoreWiz installs and opens programs with [ExeWiz](https://github.com/BatchRouter/ExeWiz/releases/latest). Install ExeWiz first. StoreWiz also uses `curl` for downloads. Windows, macOS and most Linux systems already have it.
-
-StoreWiz was built and run on Linux. The Windows and macOS builds are not tested yet.
+<p align="center"><img src=".github/wiz-mark.svg" width="96" height="96" alt=""></p>
+<h1 align="center">StoreWiz</h1>
+<p align="center">Find an app, install it with one click and keep it up to date.</p>
 
 ## Install
 
-There is no StoreWiz release yet. Build it from source with a current stable Rust:
+Linux and macOS, in a terminal:
+
+```sh
+curl -fsSL https://github.com/BatchRouter/StoreWiz/releases/latest/download/install.sh | sh
+```
+
+Windows, in PowerShell:
+
+```powershell
+irm https://github.com/BatchRouter/StoreWiz/releases/latest/download/install.ps1 | iex
+```
+
+Both commands install StoreWiz for your account only, and need no administrator rights. They compare the download with the release's SHA-256 list. Read [install.sh](https://github.com/BatchRouter/StoreWiz/releases/latest/download/install.sh) and [install.ps1](https://github.com/BatchRouter/StoreWiz/releases/latest/download/install.ps1) first if you like. StoreWiz is then in your Start menu or app menu. To see which version you have, run `storewiz --version` on Linux, look under Installed apps on Windows, or choose Get Info on StoreWiz in Finder on macOS.
+
+StoreWiz installs and opens apps with [ExeWiz](https://github.com/BatchRouter/ExeWiz). If ExeWiz is not on your computer, StoreWiz gets the newest one by itself.
+
+### Downloads
+
+| System | Installer | Without installing |
+| --- | --- | --- |
+| Every system, with [ExeWiz](https://batchrouter.github.io/ExeWiz/) | [StoreWiz-Setup.ewz](https://github.com/BatchRouter/StoreWiz/releases/latest/download/StoreWiz-Setup.ewz) |  |
+| Windows x64 | [Setup](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-windows-x64-setup.exe) | [ZIP](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-windows-x64.zip) |
+| Windows ARM64 | [Setup](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-windows-arm64-setup.exe) | [ZIP](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-windows-arm64.zip) |
+| macOS 11 or later | [Disk image](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-macos-universal.dmg), [Package](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-macos-universal.pkg) | [Apple silicon](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-macos-apple-silicon.tar.gz), [Intel](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-macos-intel.tar.gz) |
+| Linux x64 | [DEB](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-x64.deb), [RPM](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-x64.rpm) | [AppImage](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-x64.AppImage), [tar.gz](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-x64.tar.gz) |
+| Linux ARM64 | [DEB](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-arm64.deb), [RPM](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-arm64.rpm) | [AppImage](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-arm64.AppImage), [tar.gz](https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-arm64.tar.gz) |
+
+Compare a file with [SHA256SUMS](https://github.com/BatchRouter/StoreWiz/releases/latest/download/SHA256SUMS) before you open it. The programs are not signed by Microsoft or Apple, so Windows SmartScreen and macOS can warn about a file you downloaded with a browser. On Linux you need glibc 2.35 or later, OpenGL and `curl`.
+
+## Quick start
+
+![StoreWiz with the list of apps](docs/store.png)
+
+1. Open StoreWiz and pick an app from the list, or type a few letters to search.
+2. Choose Install, and agree in the window that shows the publisher and the address.
+3. Choose Open when it is done. The app is also in your menu.
+
+Updates lists the apps that have a newer version. Installed lists what you have, with a button to remove it.
+
+## Features
+
+### Checks before anything is installed
+
+StoreWiz downloads the file and compares its size and SHA-256 with the library. Then ExeWiz reads the package, and its id and version must match the entry. A file that fails a check is deleted and nothing is installed.
+
+A listing means that the file is the one that was reviewed. It is not a promise that the program is safe. Programs you install run with your own rights.
+
+### Updates
+
+ExeWiz does not replace an installed unsigned copy with another one. For unsigned packages StoreWiz asks you, removes the old copy and installs the new one. If the new one fails, it puts the old one back. If that fails too, StoreWiz keeps the old version, says where the file is and offers to put it back, also after a restart.
+
+StoreWiz updates the ExeWiz it set up. If yours came from a Linux package, StoreWiz tells you about a new version and leaves it alone. The same goes for StoreWiz itself, unless you installed it with ExeWiz.
+
+### Other libraries
+
+A library is one `index.json` file on a web server. Open Libraries, paste the https address and choose Add. When two libraries list the same app, the one higher in the list counts. Add only libraries you trust, because their keeper chooses what you are offered.
+
+An installed app gets its updates only from the library it came from. If StoreWiz does not know that library, the standard library counts when it lists the app. Otherwise StoreWiz asks before it takes the app from another library. Only the standard library can list BatchRouter's own apps.
+
+To run your own library, see [the library format](docs/library-format.md). To get an app into the standard one, see [how to add an app](docs/add-an-app.md).
+
+### Without a connection
+
+StoreWiz shows the last list it saved and says how old it is. It does not install or update from a list older than 7 days. Installed apps open as usual.
+
+### Keyboard
+
+| Key | What it does |
+| --- | --- |
+| Any letter, or Ctrl+F | Search |
+| Up and Down | Move through the list |
+| Enter | Open the page of the app |
+| Esc | Go back, or clear the search |
+| F5 | Get the list again |
+
+## Build from source
+
+You need a current stable Rust, 1.92 or later.
 
 ```sh
 cargo build --release
 ```
 
-The program is `target/release/storewiz` (`storewiz.exe` on Windows).
-
-On Linux you first need the usual desktop build packages:
+The program is `target/release/storewiz` (`storewiz.exe` on Windows). On Debian and Ubuntu, first install the packages for desktop programs:
 
 ```sh
 sudo apt-get install build-essential pkg-config libxkbcommon-dev libwayland-dev libx11-dev \
   libxcursor-dev libxi-dev libxrandr-dev libgl1-mesa-dev libegl-dev
 ```
 
-## Use
+Before you send a change, run:
 
-Pick an app and choose Install. StoreWiz downloads the file and compares its size and SHA-256 with the library. Then ExeWiz reads the package, and its id and version must match the entry. A file that fails a check is deleted and nothing is installed.
+```sh
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+python3 -B scripts/library.py check
+```
 
-Updates lists the apps that have a newer version in a library. ExeWiz does not replace an installed unsigned copy with another one. For unsigned packages StoreWiz asks you, removes the old copy and installs the new one. If the new one fails, it puts the old one back.
+To see changes in the window while you write them, use [live mode](https://github.com/BatchRouter/CoreWiz/blob/dev/AI/instructions/live.md) from CoreWiz.
 
-Without a connection StoreWiz shows the last list it saved and says how old it is.
+## The Wiz family
 
-## Add another library
-
-Open Libraries, paste the https address of an `index.json` file and choose Add. When two libraries list the same app, the one higher in the list counts. Add only libraries you trust, because their keeper chooses what you are offered.
-
-To run your own library, see [the library format](docs/library-format.md). To get an app into this one, see [how to add an app](docs/add-an-app.md).
-
-## What a listing means
-
-A listing means the file is the one that was reviewed. It is not a promise that the program is safe. Programs you install run with your own rights.
+The standard library lists the tools of the Wiz family. [StartWiz](https://batchrouter.github.io/StartWiz/) shows them all and installs several in one go. [ExeWiz](https://github.com/BatchRouter/ExeWiz) makes and runs the `.ewz` packages. The window's design comes from [CoreWiz](https://batchrouter.github.io/CoreWiz/). [BatchRouter](https://batchrouter.com) makes them.
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Listed programs have their own licenses.
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Each download includes the licenses of the libraries it uses. Listed programs have their own licenses.

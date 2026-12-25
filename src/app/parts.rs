@@ -9,6 +9,8 @@ use wiz_ui::{Button, Icon, fonts, icons};
 
 use super::{Dialog, Store};
 use crate::jobs::{Control, Stage};
+use crate::library::{App, Package};
+use crate::settings::STANDARD_LIBRARY;
 
 pub fn muted(ui: &Ui, text: &str) -> RichText {
     RichText::new(text).color(wiz_ui::palette(ui.ctx()).muted)
@@ -116,6 +118,16 @@ fn time(seconds: f64) -> String {
     }
 }
 
+/// Where a package comes from. The address of the library goes first, because its
+/// keeper chooses the name.
+pub fn source(app: &App, package: &Package) -> [String; 3] {
+    [
+        format!("Library: {} ({})", app.from, app.library),
+        format!("Publisher: {}", app.publisher),
+        format!("Downloaded from: {}", package.url),
+    ]
+}
+
 /// What a task is doing, in words, and how far a download is.
 pub fn progress(control: &Control, total: Option<u64>) -> (String, Option<f32>) {
     let words = match control.stage() {
@@ -123,6 +135,7 @@ pub fn progress(control: &Control, total: Option<u64>) -> (String, Option<f32>) 
         Stage::Checking => "Checking the file.",
         Stage::Installing => "Installing.",
         Stage::Removing => "Removing.",
+        Stage::Paused => "Waiting for ExeWiz to finish something else.",
         Stage::Downloading => {
             let done = control.done.load(Ordering::Relaxed);
             return download(done, total.unwrap_or(0), control.seconds());
@@ -133,7 +146,16 @@ pub fn progress(control: &Control, total: Option<u64>) -> (String, Option<f32>) 
 
 pub fn download(done: u64, total: u64, seconds: f64) -> (String, Option<f32>) {
     if total == 0 {
-        return ("Downloading.".to_owned(), None);
+        let text = match (done, seconds >= 1.0) {
+            (0, _) => "Downloading.".to_owned(),
+            (_, false) => size(done),
+            (_, true) => format!(
+                "{} · {}/s",
+                size(done),
+                size((done as f64 / seconds) as u64)
+            ),
+        };
+        return (text, None);
     }
     let part = (done as f32 / total as f32).min(1.0);
     let mut text = format!("{}%", (part * 100.0) as u32);
@@ -169,6 +191,11 @@ impl Store {
                     "Update",
                     Icon::Refresh,
                 ),
+                Dialog::Switch(id) => (
+                    format!("Take {} from another library?", self.name(id)),
+                    "Update",
+                    Icon::Refresh,
+                ),
                 Dialog::Update(ids) => (
                     format!("Update {} apps?", ids.len()),
                     "Update",
@@ -189,12 +216,37 @@ impl Store {
             match &dialog {
                 Dialog::Install(id) => {
                     if let (Some(app), Some(package)) = (self.app(id), self.package(id)) {
-                        say(ui, &format!("Publisher: {}", app.publisher));
-                        say(ui, &format!("Downloaded from: {}", package.url));
+                        for line in source(app, package) {
+                            say(ui, &line);
+                        }
+                        if app.from != STANDARD_LIBRARY && self.standard_unread() {
+                            say(
+                                ui,
+                                "The standard library could not be read, so StoreWiz cannot tell whether it lists this app too.",
+                            );
+                        }
                         say(
                             ui,
                             "The program runs with your own rights, so it can do what you can do. Install it only if you trust the publisher.",
                         );
+                    }
+                }
+                Dialog::Switch(id) => {
+                    if let (Some(app), Some(package)) = (self.app(id), self.package(id)) {
+                        say(
+                            ui,
+                            "StoreWiz does not know where the installed copy came from. If you go on, this update and all later ones come from this library.",
+                        );
+                        for line in source(app, package) {
+                            say(ui, &line);
+                        }
+                        if self.unsigned(id) {
+                            say(
+                                ui,
+                                "The old copy is removed and the new one installed. Your own files stay.",
+                            );
+                        }
+                        say(ui, "Go on only if you trust the library and the publisher.");
                     }
                 }
                 Dialog::Update(ids) => {
@@ -210,6 +262,13 @@ impl Store {
                         let names: Vec<_> = ids.iter().map(|id| self.name(id)).collect();
                         say(ui, &names.join(", "));
                     }
+                    // A long list scrolls, so the buttons stay in the window.
+                    let room = (ui.ctx().content_rect().height() - 300.0).max(80.0);
+                    egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
+                        for line in self.sources(ids) {
+                            say(ui, &line);
+                        }
+                    });
                 }
                 Dialog::Remove(_) => say(
                     ui,

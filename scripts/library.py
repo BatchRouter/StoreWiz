@@ -13,6 +13,7 @@ import argparse
 import datetime
 import hashlib
 import html
+import ipaddress
 import json
 import re
 import shutil
@@ -49,6 +50,7 @@ SEMVER = re.compile(
 ID_PART = re.compile(r"[a-z0-9][a-z0-9-]*")
 RESERVED = {"con", "prn", "aux", "nul", *(f"com{n}" for n in range(10)),
             *(f"lpt{n}" for n in range(10))}
+HOST = re.compile(r"(?:[A-Za-z0-9][A-Za-z0-9.-]*|\[(?P<ip>[0-9A-Fa-f:.]+)\])(?::(?P<port>[0-9]{1,5}))?")
 LICENSE_ID = r"(?:LicenseRef-)?[A-Za-z0-9][A-Za-z0-9.-]*\+?"
 LICENSE_WORD = re.compile(rf"\(|\)|AND\b|OR\b|WITH\b|{LICENSE_ID}|\S")
 
@@ -75,15 +77,20 @@ def plain(text):
 def https(url):
     if not isinstance(url, str) or len(url) > 2048 or not plain(url):
         return False
-    if any(c in url for c in ' \\"#'):
+    if not url.startswith("https://") or any(c in url for c in ' \\"#'):
+        return False
+    return plain_host(re.split("[/?]", url[8:])[0])
+
+
+def plain_host(host):
+    """The same rule as in src/library.rs: plain ASCII with an optional port."""
+    found = HOST.fullmatch(host)
+    if not found or int(found["port"] or 0) > 65535:
         return False
     try:
-        parts = urllib.parse.urlsplit(url)
-        parts.port  # Raises for a port that is not a number.
+        return found["ip"] is None or bool(ipaddress.IPv6Address(found["ip"]))
     except ValueError:
         return False
-    return (url.startswith("https://") and bool(parts.hostname)
-            and "@" not in parts.netloc and parts.netloc[0] not in "-.")
 
 
 def spdx(text):
@@ -259,6 +266,7 @@ def build(out, root=ROOT):
         raise Invalid(["index.json is larger than the app reads"])
     (target / "index.json").write_bytes(data)
     (out / "index.html").write_bytes(page(index).encode())
+    shutil.copyfile(ROOT / "assets" / "storewiz.svg", out / "storewiz.svg")
 
 
 STYLE = """
@@ -269,6 +277,7 @@ body{margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(
 main{max-width:46rem;margin:0 auto;padding:2rem 1rem 3rem}
 h1{margin:0 0 .25rem;font-size:1.75rem}
 h2{margin:0;font-size:1.1rem}
+main>h2{margin:1.5rem 0 .25rem;font-size:1.25rem}
 p{margin:.25rem 0}
 a{color:var(--link)}
 .muted{color:var(--muted);font-size:.9rem}
@@ -319,11 +328,12 @@ def page(index):
         f'<meta http-equiv="Content-Security-Policy" content="{policy}">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
         '<meta name="referrer" content="no-referrer">\n'
-        '<title>StoreWiz library</title>\n'
+        '<title>StoreWiz</title>\n<link rel="icon" href="storewiz.svg">\n'
         f'<style>{STYLE}</style>\n</head>\n<body>\n<main>\n'
-        '<h1>StoreWiz library</h1>\n'
-        '<p>Apps packed as <code>.ewz</code> files. Install them with StoreWiz, which needs '
-        '<a href="https://github.com/BatchRouter/ExeWiz/releases/latest">ExeWiz</a>.</p>\n'
+        '<img src="storewiz.svg" alt="" width="64" height="64">\n<h1>StoreWiz</h1>\n'
+        '<p>Find an app, install it with one click and keep it up to date, on Windows, macOS and '
+        f'Linux. <a href="{REPOSITORY}#install">Get StoreWiz</a>.</p>\n'
+        '<h2>In the library</h2>\n'
         '<p class="muted">A listing means the file is the one that was reviewed. It is not a '
         'promise that the program is safe.</p>\n'
         '<input type="search" placeholder="Search apps" aria-label="Search apps" hidden>\n'

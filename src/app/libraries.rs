@@ -19,7 +19,7 @@ impl Store {
                 ui.add(
                     egui::Label::new(parts::muted(
                         ui,
-                        "A library is a list of apps. Its keeper chooses what is in it, so add only libraries you trust. When two list the same app, the upper one counts.",
+                        "A library is a list of apps. Its keeper chooses what is in it, so add only libraries you trust. When two list the same app, the upper one counts. An installed app gets its updates only from the library it came from.",
                     ))
                     .wrap(),
                 );
@@ -77,6 +77,12 @@ impl Store {
             if library.skipped > 0 {
                 text += &format!(" {} left out because of mistakes.", library.skipped);
             }
+            if library.reserved > 0 {
+                text += &format!(
+                    " {} left out because only the standard library may list BatchRouter's apps.",
+                    library.reserved
+                );
+            }
             text
         } else {
             "Nothing read yet.".to_owned()
@@ -99,7 +105,7 @@ impl Store {
                     });
                 });
                 ui.add(egui::Label::new(parts::muted(ui, url)).wrap());
-                ui.label(parts::muted(ui, &status));
+                ui.add(egui::Label::new(parts::muted(ui, &status)).wrap());
                 if let Some(note) = fetched.and_then(|f| f.note.as_ref()) {
                     parts::warning(ui, note);
                 }

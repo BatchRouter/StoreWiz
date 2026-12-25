@@ -5,11 +5,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, mpsc};
-use std::time::{Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
-use crate::exewiz::{Ewiz, Installed, refused_replacement};
+use crate::exewiz::{Ewiz, Info, Installed, busy, refused_replacement};
 use crate::library::{self, Library, Package};
 use crate::net::{self, Failure};
+use crate::setup;
 
 /// What reading one library gave. Both can be there: a saved copy and why it
 /// is not a fresh one.
@@ -17,6 +18,20 @@ use crate::net::{self, Failure};
 pub struct Fetched {
     pub library: Option<Library>,
     pub note: Option<String>,
+    /// When the library itself sent this list.
+    pub read: Option<SystemTime>,
+}
+
+impl Fetched {
+    /// Whether the list is too old to install from. An app can have been taken
+    /// out of the library since. A time in the future counts the same way.
+    pub fn old(&self) -> bool {
+        const WEEK: Duration = Duration::from_secs(7 * 86_400);
+        self.read.is_none_or(|then| {
+            let apart = then.elapsed().unwrap_or_else(|error| error.duration());
+            apart > WEEK
+        })
+    }
 }
 
 /// An icon ready for the screen.
@@ -40,10 +55,13 @@ pub fn read_library(cache: &Path, url: &str, local: bool) -> Fetched {
     let saved = cache
         .join("libraries")
         .join(format!("{}.json", net::sha256(url.as_bytes())));
-    let fresh = net::fetch(url, local, library::MAX_INDEX).map_err(|failure| match failure {
-        Failure::Cancelled => "Stopped.".to_owned(),
-        Failure::Message(message) => message,
-    });
+    let fresh =
+        net::fetch(url, local, library::MAX_INDEX, &AtomicBool::new(false)).map_err(|failure| {
+            match failure {
+                Failure::Cancelled => "Stopped.".to_owned(),
+                Failure::Message(message) => message,
+            }
+        });
     let fresh = fresh.and_then(|bytes| {
         let library = library::parse(&bytes, url, local).map_err(|p| p.to_string())?;
         Ok((bytes, library))
@@ -55,6 +73,7 @@ pub fn read_library(cache: &Path, url: &str, local: bool) -> Fetched {
             Fetched {
                 library: Some(library),
                 note: None,
+                read: Some(SystemTime::now()),
             }
         }
         Err(problem) => {
@@ -65,17 +84,24 @@ pub fn read_library(cache: &Path, url: &str, local: bool) -> Fetched {
                 return Fetched {
                     library: None,
                     note: Some(problem),
+                    read: None,
                 };
             };
-            let old = std::fs::metadata(&saved)
+            let read = std::fs::metadata(&saved)
                 .and_then(|meta| meta.modified())
-                .ok()
-                .and_then(|then| SystemTime::now().duration_since(then).ok())
+                .ok();
+            let passed = read
+                .and_then(|then| then.elapsed().ok())
                 .map_or(0, |passed| passed.as_secs());
-            Fetched {
-                note: Some(format!("{problem} Showing the list saved {}.", age(old))),
+            let mut fetched = Fetched {
+                note: Some(format!("{problem} Showing the list saved {}.", age(passed))),
                 library: Some(copy),
+                read,
+            };
+            if let (true, Some(note)) = (fetched.old(), &mut fetched.note) {
+                *note += " It is too old to install or update from.";
             }
+            fetched
         }
     }
 }
@@ -95,7 +121,7 @@ pub fn read_icon(cache: &Path, icon: &library::Icon, local: bool) -> Option<Pict
     let bytes = match std::fs::read(&saved) {
         Ok(bytes) if right(&bytes) => bytes,
         _ => {
-            let bytes = net::fetch(&icon.url, local, icon.size).ok()?;
+            let bytes = net::fetch(&icon.url, local, icon.size, &AtomicBool::new(false)).ok()?;
             if !right(&bytes) {
                 return None;
             }
@@ -106,17 +132,20 @@ pub fn read_icon(cache: &Path, icon: &library::Icon, local: bool) -> Option<Pict
     decode(&bytes)
 }
 
-/// Reads a small PNG. Anything large is refused before room is made for it.
+/// Reads a PNG of at most 128 by 128 pixels. The size is checked in its header,
+/// before anything is unpacked.
 pub fn decode(bytes: &[u8]) -> Option<Picture> {
+    const MAX_SIDE: u32 = 128;
     let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
     decoder.set_transformations(
         png::Transformations::normalize_to_color8() | png::Transformations::ALPHA,
     );
-    let mut reader = decoder.read_info().ok()?;
-    let (width, height) = (reader.info().width, reader.info().height);
-    if width == 0 || height == 0 || width > 512 || height > 512 {
+    let header = decoder.read_header_info().ok()?;
+    let (width, height) = (header.width, header.height);
+    if width > MAX_SIDE || height > MAX_SIDE {
         return None;
     }
+    let mut reader = decoder.read_info().ok()?;
     let mut buffer = vec![0; reader.output_buffer_size()?];
     let info = reader.next_frame(&mut buffer).ok()?;
     buffer.truncate(info.buffer_size());
@@ -143,6 +172,8 @@ pub enum Stage {
     Checking,
     Installing,
     Removing,
+    /// Another operation of ExeWiz has to end first.
+    Paused,
 }
 
 /// What the window can see of a running task, and its Cancel switch.
@@ -151,6 +182,9 @@ pub struct Control {
     pub cancel: AtomicBool,
     stage: AtomicU8,
     pub done: AtomicU64,
+    /// An app is removed and its new version is not there yet. Opening an app now
+    /// would keep ExeWiz from installing it.
+    pub gap: AtomicBool,
     started: Mutex<Option<Instant>>,
 }
 
@@ -161,6 +195,7 @@ impl Control {
             2 => Stage::Checking,
             3 => Stage::Installing,
             4 => Stage::Removing,
+            5 => Stage::Paused,
             _ => Stage::Waiting,
         }
     }
@@ -188,11 +223,17 @@ pub enum Action {
     Install {
         package: Package,
         version: semver::Version,
+        /// The address of the library that lists it.
+        from: String,
         /// The copy that is installed now, for an update. The person has agreed
         /// that it may be removed first.
         replace: Option<Installed>,
     },
     Remove,
+    /// Puts back the old version that an update left in this file.
+    Restore(PathBuf),
+    /// Gets the newest ExeWiz itself.
+    Engine,
 }
 
 pub struct Task {
@@ -202,21 +243,37 @@ pub struct Task {
 }
 
 /// Runs one task to its end.
-pub fn perform(task: &Task, ewiz: &Ewiz, cache: &Path, local: bool) -> Result<(), Failure> {
+pub fn perform(task: &Task, ewiz: Option<&Ewiz>, cache: &Path, local: bool) -> Result<(), Failure> {
     let control = &task.control;
     if control.cancel.load(Ordering::Relaxed) {
         return Err(Failure::Cancelled);
     }
-    let Action::Install {
-        package,
-        version,
-        replace,
-    } = &task.action
-    else {
-        control.set(Stage::Removing);
-        return ewiz.remove(&task.id).map_err(Failure::Message);
+    let missing = || Failure::from("ExeWiz is missing. Install ExeWiz and try again.");
+    let (package, version, replace) = match &task.action {
+        Action::Engine => return setup::run(setup::RELEASES, cache, local, control),
+        Action::Remove => {
+            control.set(Stage::Removing);
+            let ewiz = ewiz.ok_or_else(missing)?;
+            return patiently(Some(control), WAIT, || ewiz.remove(&task.id));
+        }
+        Action::Restore(kept) => {
+            control.set(Stage::Installing);
+            let ewiz = ewiz.ok_or_else(missing)?;
+            patiently(Some(control), LONG_WAIT, || ewiz.install(kept))?;
+            let _ = std::fs::remove_file(kept);
+            return Ok(());
+        }
+        Action::Install {
+            package,
+            version,
+            replace,
+            ..
+        } => (package, version, replace),
     };
-    let folder = cache.join("downloads");
+    let ewiz = ewiz.ok_or_else(missing)?;
+    let kept = cache.join("downloads");
+    // Another window can be fetching the same file, so each has its own folder.
+    let folder = kept.join(std::process::id().to_string());
     std::fs::create_dir_all(&folder)
         .map_err(|_| "Could not save the download. Check the free space on this disk.")?;
     let part = folder.join(format!("{}.part", package.sha256));
@@ -233,10 +290,11 @@ pub fn perform(task: &Task, ewiz: &Ewiz, cache: &Path, local: bool) -> Result<()
             );
         }
         control.set(Stage::Installing);
-        install(ewiz, &task.id, &file, replace.as_ref(), &folder)
+        install(ewiz, task, &file, replace.as_ref(), &kept)
     });
     let _ = std::fs::remove_file(&part);
     let _ = std::fs::remove_file(&file);
+    let _ = std::fs::remove_dir(&folder);
     outcome
 }
 
@@ -256,6 +314,7 @@ fn fetch_package(
         &package.url,
         local,
         package.size,
+        None,
         &mut out,
         &control.cancel,
         &|done| control.done.store(done, Ordering::Relaxed),
@@ -270,18 +329,52 @@ fn fetch_package(
         .map_err(|_| "Could not save the download. Check the free space on this disk.".into())
 }
 
+/// How long to wait for another operation of ExeWiz. An old version that has to
+/// be put back is worth a longer wait.
+const WAIT: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
+const LONG_WAIT: Duration = Duration::from_secs(if cfg!(test) { 8 } else { 60 });
+
+/// Asks ExeWiz again while another of its operations is running, at most for
+/// `limit`. With a `control` the window shows the wait, and Cancel ends it.
+fn patiently(
+    control: Option<&Control>,
+    limit: Duration,
+    ask: impl Fn() -> Result<(), String>,
+) -> Result<(), Failure> {
+    let started = Instant::now();
+    let stage = control.map(Control::stage);
+    let outcome = loop {
+        match ask() {
+            Err(message) if busy(&message) && started.elapsed() < limit => {}
+            answer => break answer.map_err(Failure::Message),
+        }
+        if let Some(control) = control {
+            control.set(Stage::Paused);
+            if control.cancel.load(Ordering::Relaxed) {
+                break Err(Failure::Cancelled);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    if let (Some(control), Some(stage)) = (control, stage) {
+        control.set(stage);
+    }
+    outcome
+}
+
 /// ExeWiz does not put a package over an unsigned copy. Then the old copy is
 /// removed first, and put back when the new one does not install.
 fn install(
     ewiz: &Ewiz,
-    id: &str,
+    task: &Task,
     file: &Path,
     replace: Option<&Installed>,
     folder: &Path,
 ) -> Result<(), Failure> {
-    let refusal = match ewiz.install(file) {
-        Ok(()) => return Ok(()),
-        Err(refusal) => refusal,
+    let control = Some(&*task.control);
+    let refusal = match patiently(control, WAIT, || ewiz.install(file)) {
+        Err(Failure::Message(refusal)) => refusal,
+        outcome => return outcome,
     };
     // A signed copy has a publisher to protect. ExeWiz's answer stands.
     let Some(old) =
@@ -289,21 +382,85 @@ fn install(
     else {
         return Err(Failure::Message(refusal));
     };
-    let kept: PathBuf = folder.join(format!("previous-{}.ewiz", net::sha256(id.as_bytes())));
+    let name = format!(
+        "previous-{}-{}.ewiz",
+        net::sha256(task.id.as_bytes()),
+        std::process::id()
+    );
+    let kept: PathBuf = folder.join(name);
     std::fs::copy(&old.path, &kept)
         .map_err(|_| "Could not keep a copy of the old version, so nothing was changed.")?;
-    let outcome = match ewiz.remove(id) {
-        Err(error) => Err(Failure::Message(error)),
-        Ok(()) => ewiz.install(file).map_err(|error| {
-            Failure::Message(if ewiz.install(&kept).is_ok() {
+    task.control.gap.store(true, Ordering::Relaxed);
+    let outcome = match patiently(control, WAIT, || ewiz.remove(&task.id)) {
+        Err(failure) => Err(failure),
+        Ok(()) => patiently(control, WAIT, || ewiz.install(file)).map_err(|failure| {
+            let back = patiently(None, LONG_WAIT, || ewiz.install(&kept)).is_ok();
+            let error = match failure {
+                Failure::Cancelled if back => return Failure::Cancelled,
+                Failure::Cancelled => "The update was stopped.".to_owned(),
+                Failure::Message(error) => error,
+            };
+            Failure::Message(if back {
                 format!("{error} The old version was put back.")
             } else {
-                format!("{error} The old version could not be put back. Install the app again.")
+                format!(
+                    "{error} The old version could not be put back. Open {} with ExeWiz to install it.",
+                    kept.display()
+                )
             })
         }),
     };
-    let _ = std::fs::remove_file(&kept);
+    task.control.gap.store(false, Ordering::Relaxed);
+    // Without an installed copy this is the only one of the old version.
+    if ewiz
+        .list()
+        .is_ok_and(|all| all.iter().any(|app| app.info.id == task.id))
+    {
+        let _ = std::fs::remove_file(&kept);
+    }
     outcome
+}
+
+/// An old version whose app is missing, because an update did not finish.
+#[derive(Clone, Debug)]
+pub struct Kept {
+    pub info: Info,
+    pub path: PathBuf,
+}
+
+/// The old versions that can be put back. One whose app is installed in another
+/// version is deleted.
+pub fn kept_versions(ewiz: &Ewiz, cache: &Path) -> Vec<Kept> {
+    let Ok(files) = std::fs::read_dir(cache.join("downloads")) else {
+        return Vec::new();
+    };
+    let mut kept: Vec<Kept> = files
+        .flatten()
+        .map(|file| file.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("previous-") && name.ends_with(".ewiz"))
+        })
+        .filter_map(|path| {
+            let info = ewiz.inspect(&path).ok()?;
+            Some(Kept { info, path })
+        })
+        .collect();
+    if kept.is_empty() {
+        return kept;
+    }
+    let Ok(installed) = ewiz.list() else {
+        return Vec::new();
+    };
+    kept.retain(|old| {
+        let app = installed.iter().find(|app| app.info.id == old.info.id);
+        if app.is_some_and(|app| app.info.version != old.info.version) {
+            let _ = std::fs::remove_file(&old.path);
+        }
+        app.is_none()
+    });
+    kept
 }
 
 pub enum Message {
@@ -316,16 +473,47 @@ pub enum Message {
         sha256: String,
         picture: Option<Picture>,
     },
+    /// All icons that were asked for have been sent.
+    IconsRead,
     /// `None`: ExeWiz is not on this computer.
     Installed(Option<Result<Vec<Installed>, String>>, Option<Ewiz>),
+    /// Old versions that can be put back.
+    Kept(Vec<Kept>),
+    /// The ExeWiz that is here and the newest one there is.
+    Engine(Option<Versions>),
     Finished {
         id: String,
+        /// Tells this task from a later one for the same app.
+        control: Arc<Control>,
         result: Result<(), Failure>,
     },
     Opened {
         id: String,
         result: Result<(), String>,
     },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Versions {
+    pub here: semver::Version,
+    pub newest: semver::Version,
+    /// StoreWiz can put the newest one in place.
+    pub replaceable: bool,
+}
+
+pub fn versions(ewiz: &Ewiz, local: bool) -> Option<Versions> {
+    let newest = setup::newest(
+        setup::RELEASES,
+        &library::current_target(),
+        local,
+        &AtomicBool::new(false),
+    )
+    .ok()?;
+    Some(Versions {
+        here: ewiz.version()?,
+        newest: newest.version,
+        replaceable: setup::replaceable(ewiz),
+    })
 }
 
 /// Starts threads and collects what they send.
@@ -356,16 +544,20 @@ impl Sender {
     ) -> mpsc::Sender<Task> {
         let (tasks, waiting) = mpsc::channel::<Task>();
         self.spawn(move |sender| {
+            let post_kept = |ewiz: Option<Ewiz>| {
+                if let Some(ewiz) = ewiz {
+                    sender.post(Message::Kept(kept_versions(&ewiz, &cache)));
+                }
+            };
+            post_kept(find());
             while let Ok(task) = waiting.recv() {
-                let ewiz = find();
-                let result = match &ewiz {
-                    Some(ewiz) => perform(&task, ewiz, &cache, local),
-                    None => Err("ExeWiz is missing. Install ExeWiz and try again.".into()),
-                };
+                let result = perform(&task, find().as_ref(), &cache, local);
                 // The new list goes first, so the window never shows old state.
-                sender.post(installed(ewiz));
+                sender.post(installed(find()));
+                post_kept(find());
                 sender.post(Message::Finished {
                     id: task.id,
+                    control: task.control,
                     result,
                 });
             }
@@ -379,4 +571,4 @@ pub fn installed(ewiz: Option<Ewiz>) -> Message {
 }
 
 #[cfg(all(test, unix))]
-mod tests;
+pub(crate) mod tests;

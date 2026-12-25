@@ -4,7 +4,7 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 
 /// Serves the files of `folder`.
-fn serve(folder: PathBuf) -> String {
+pub(crate) fn serve(folder: PathBuf) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     std::thread::spawn(move || {
@@ -69,21 +69,42 @@ impl Setup {
         version: &str,
         replace: Option<Installed>,
     ) -> Result<(), Failure> {
+        self.run_with(Arc::default(), package, version, replace)
+    }
+
+    fn run_with(
+        &self,
+        control: Arc<Control>,
+        package: Package,
+        version: &str,
+        replace: Option<Installed>,
+    ) -> Result<(), Failure> {
         let task = Task {
             id: "org.example.a".into(),
             action: Action::Install {
                 package,
                 version: version.parse().unwrap(),
+                from: String::new(),
                 replace,
             },
-            control: Arc::default(),
+            control,
         };
         let cache = self.folder.path().join("cache");
-        let result = perform(&task, &self.ewiz, &cache, true);
-        // Nothing downloaded is left behind.
-        let left = std::fs::read_dir(cache.join("downloads")).unwrap().count();
-        assert_eq!(left, 0);
+        let result = perform(&task, Some(&self.ewiz), &cache, true);
+        // Nothing downloaded is left behind, apart from a kept old version.
+        let left = self.downloads();
+        assert!(
+            left.iter().all(|path| path.extension().unwrap() == "ewiz"),
+            "left behind: {left:?}"
+        );
         result
+    }
+
+    fn downloads(&self) -> Vec<PathBuf> {
+        std::fs::read_dir(self.folder.path().join("cache/downloads"))
+            .unwrap()
+            .map(|file| file.unwrap().path())
+            .collect()
     }
 
     fn version(&self) -> Option<String> {
@@ -148,6 +169,59 @@ fn an_unsigned_copy_is_replaced_and_put_back_when_that_fails() {
 }
 
 #[test]
+fn the_old_version_is_kept_when_it_cannot_be_put_back() {
+    let setup = Setup::new();
+    let first = setup.package("a.ewz", "org.example.a 1.0.0\n");
+    setup.run(first.clone(), "1.0.0", None).unwrap();
+    let old = setup.ewiz.list().unwrap().remove(0);
+    let cache = setup.folder.path().join("cache");
+    let full = setup.folder.path().join("full");
+    std::fs::write(&full, "").unwrap();
+    let next = setup.package("c.ewz", "org.example.a 1.1.0\n");
+    let message = said(setup.run(next.clone(), "1.1.0", Some(old)));
+    let kept = setup.downloads().remove(0);
+    assert!(message.contains(kept.to_str().unwrap()), "{message}");
+    assert_eq!(
+        std::fs::read_to_string(&kept).unwrap(),
+        "org.example.a 1.0.0\n"
+    );
+    // While the app is gone or still at that version, the file stays.
+    let offered = kept_versions(&setup.ewiz, &cache);
+    assert_eq!((offered.len(), &offered[0].path), (1, &kept));
+    assert!(kept.exists());
+    std::fs::remove_file(full).unwrap();
+    setup.run(first, "1.0.0", None).unwrap();
+    assert!(kept_versions(&setup.ewiz, &cache).is_empty());
+    assert!(kept.exists());
+    setup.ewiz.remove("org.example.a").unwrap();
+    setup.run(next, "1.1.0", None).unwrap();
+    assert!(kept_versions(&setup.ewiz, &cache).is_empty());
+    assert!(!kept.exists());
+}
+
+#[test]
+fn another_window_keeps_its_download() {
+    let setup = Setup::new();
+    let package = setup.package("a.ewz", "org.example.a 1.0.0\n");
+    let cache = setup.folder.path().join("cache");
+    std::fs::create_dir_all(cache.join("downloads")).unwrap();
+    let other = cache.join(format!("downloads/{}.part", package.sha256));
+    std::fs::write(&other, "half").unwrap();
+    let task = Task {
+        id: "org.example.a".into(),
+        action: Action::Install {
+            package,
+            version: "1.0.0".parse().unwrap(),
+            from: String::new(),
+            replace: None,
+        },
+        control: Arc::default(),
+    };
+    perform(&task, Some(&setup.ewiz), &cache, true).unwrap();
+    assert_eq!(std::fs::read_to_string(other).unwrap(), "half");
+}
+
+#[test]
 fn removing_and_cancelling() {
     let setup = Setup::new();
     let package = setup.package("a.ewz", "org.example.a 1.0.0\n");
@@ -157,11 +231,11 @@ fn removing_and_cancelling() {
         action: Action::Remove,
         control: Arc::default(),
     };
-    perform(&remove, &setup.ewiz, setup.folder.path(), true).unwrap();
+    perform(&remove, Some(&setup.ewiz), setup.folder.path(), true).unwrap();
     assert_eq!(setup.version(), None);
     remove.control.cancel.store(true, Ordering::Relaxed);
     assert_eq!(
-        perform(&remove, &setup.ewiz, setup.folder.path(), true),
+        perform(&remove, Some(&setup.ewiz), setup.folder.path(), true),
         Err(Failure::Cancelled)
     );
 }
@@ -184,7 +258,22 @@ fn the_saved_library_is_used_without_a_connection() {
         "This library needs a newer StoreWiz. Showing the list saved less than an hour ago."
     );
     std::fs::remove_file(&index).unwrap();
-    assert!(read_library(&cache, &url, true).library.is_some());
+    let saved = read_library(&cache, &url, true);
+    assert!(saved.library.is_some() && !saved.old());
+    let file = std::fs::read_dir(cache.join("libraries")).unwrap().next();
+    let file = std::fs::File::options()
+        .write(true)
+        .open(file.unwrap().unwrap().path())
+        .unwrap();
+    file.set_modified(SystemTime::now() - Duration::from_secs(8 * 86_400))
+        .unwrap();
+    let saved = read_library(&cache, &url, true);
+    assert!(saved.library.is_some() && saved.old());
+    assert!(
+        saved.note.unwrap().ends_with(
+            "Showing the list saved 8 days ago. It is too old to install or update from."
+        )
+    );
 }
 
 #[test]
@@ -199,4 +288,88 @@ fn ages_and_icons() {
     .unwrap();
     assert_eq!(picture.size, [128, 128]);
     assert_eq!(picture.rgba.len(), 128 * 128 * 4);
+    let square = |side: u32| {
+        let mut bytes = Vec::new();
+        let mut encoder = png::Encoder::new(&mut bytes, side, side);
+        encoder.set_color(png::ColorType::Grayscale);
+        let pixels = vec![0; (side * side) as usize];
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(&pixels).unwrap();
+        writer.finish().unwrap();
+        bytes
+    };
+    assert_eq!(decode(&square(1)).unwrap().size, [1, 1]);
+    assert_eq!(decode(&square(128)).unwrap().size, [128, 128]);
+    assert!(decode(&square(129)).is_none());
+}
+
+/// Installs version 1.0.0 and starts an update. As soon as the old copy is
+/// removed ExeWiz is busy, for as long as `busy` says.
+fn busy_update(busy: impl FnOnce(&Control) + Send) -> (Setup, Result<(), Failure>) {
+    let setup = Setup::new();
+    let first = setup.package("a.ewz", "org.example.a 1.0.0\n");
+    setup.run(first, "1.0.0", None).unwrap();
+    let old = setup.ewiz.list().unwrap().remove(0);
+    let file = setup.folder.path().join("busy");
+    std::fs::write(setup.folder.path().join("busy-next"), "").unwrap();
+    let next = setup.package("b.ewz", "org.example.a 1.1.0\n");
+    let control = Arc::new(Control::default());
+    let result = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let started = Instant::now();
+            while !file.exists() || control.stage() != Stage::Paused {
+                assert!(started.elapsed() < Duration::from_secs(10), "no wait");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert!(control.gap.load(Ordering::Relaxed));
+            busy(&control);
+            let _ = std::fs::remove_file(&file);
+        });
+        setup.run_with(control.clone(), next, "1.1.0", Some(old))
+    });
+    assert!(!control.gap.load(Ordering::Relaxed));
+    assert_ne!(control.stage(), Stage::Paused);
+    (setup, result)
+}
+
+#[test]
+fn an_update_waits_for_another_operation_of_exewiz() {
+    let (setup, result) = busy_update(|_| std::thread::sleep(Duration::from_millis(300)));
+    assert_eq!(result, Ok(()));
+    assert_eq!(setup.version().as_deref(), Some("1.1.0"));
+    assert!(setup.downloads().is_empty());
+}
+
+#[test]
+fn the_old_version_comes_back_after_a_long_wait_or_cancel() {
+    let (setup, result) = busy_update(|_| std::thread::sleep(Duration::from_secs(3)));
+    assert!(said(result).ends_with("The old version was put back."));
+    assert_eq!(setup.version().as_deref(), Some("1.0.0"));
+    assert!(setup.downloads().is_empty());
+    let (setup, result) = busy_update(|control| {
+        control.cancel.store(true, Ordering::Relaxed);
+        std::thread::sleep(Duration::from_secs(1));
+    });
+    assert_eq!(result, Err(Failure::Cancelled));
+    assert_eq!(setup.version().as_deref(), Some("1.0.0"));
+    assert!(setup.downloads().is_empty());
+}
+
+#[test]
+fn a_kept_version_is_put_back() {
+    let setup = Setup::new();
+    let cache = setup.folder.path().join("cache");
+    let kept = cache.join("downloads/previous-0-1.ewiz");
+    std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+    std::fs::write(&kept, "org.example.a 1.0.0\n").unwrap();
+    let offered = kept_versions(&setup.ewiz, &cache).remove(0);
+    assert_eq!(offered.info.version, "1.0.0");
+    let task = Task {
+        id: offered.info.id,
+        action: Action::Restore(offered.path),
+        control: Arc::default(),
+    };
+    perform(&task, Some(&setup.ewiz), &cache, true).unwrap();
+    assert_eq!(setup.version().as_deref(), Some("1.0.0"));
+    assert!(!kept.exists());
 }
