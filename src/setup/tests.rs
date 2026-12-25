@@ -44,11 +44,33 @@ fn a_damaged_download_is_refused() {
     )
     .unwrap();
     let base = serve(web);
-    let release = newest(&base, "linux-x64", true).unwrap();
+    let release = newest(&base, "linux-x64", true, &AtomicBool::new(false)).unwrap();
     let control = Control::default();
     let file = folder.path().join("kit");
     let problem = fetch(&base, &release, &file, true, &control).unwrap_err();
     assert!(matches!(problem, Failure::Message(text) if text.contains("in one piece")));
+}
+
+#[test]
+fn cancel_works_while_the_list_is_read() {
+    // This server answers and then says nothing.
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", server.local_addr().unwrap());
+    let control = Control::default();
+    let folder = tempfile::tempdir().unwrap();
+    let started = std::time::Instant::now();
+    let result = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let connection = server.accept().unwrap();
+            control.cancel.store(true, Ordering::Relaxed);
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            drop(connection);
+        });
+        let result = run(&base, folder.path(), true, &control);
+        (result, started.elapsed())
+    });
+    assert_eq!(result.0, Err(Failure::Cancelled));
+    assert!(result.1 < std::time::Duration::from_secs(2));
 }
 
 #[test]

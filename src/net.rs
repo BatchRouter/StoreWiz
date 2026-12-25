@@ -25,6 +25,9 @@ impl From<&str> for Failure {
     }
 }
 
+/// How long a small file, such as a library or an icon, may take in all.
+const SMALL_FILE: Duration = Duration::from_secs(120);
+
 const TOO_LARGE: &str = "The download is larger than it should be, so it was stopped.";
 const NO_CURL: &str = "The curl program is missing. Install curl and try again.";
 const NO_SAVE: &str = "Could not save the download. Check the free space on this disk.";
@@ -60,7 +63,7 @@ pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
     command
 }
 
-fn start(url: &str, local: bool) -> Result<Child, Failure> {
+fn start(url: &str, local: bool, time: Option<Duration>) -> Result<Child, Failure> {
     if !web_address(url, local) {
         return Err("Only https addresses can be used.".into());
     }
@@ -75,6 +78,9 @@ fn start(url: &str, local: bool) -> Result<Child, Failure> {
         "--user-agent",
         concat!("StoreWiz/", env!("CARGO_PKG_VERSION")),
     ]);
+    if let Some(time) = time {
+        command.args(["--max-time", &time.as_secs().to_string()]);
+    }
     if url.starts_with("https://") {
         command.args(["--proto", "=https"]);
     } else {
@@ -101,16 +107,18 @@ fn reason(code: Option<i32>) -> &'static str {
 }
 
 /// Downloads `url` into `out`, at most `limit` bytes. Returns the length and
-/// the SHA-256 in hex. `progress` is told the length so far.
+/// the SHA-256 in hex. `progress` is told the length so far. After `time` the
+/// download is stopped.
 pub fn download(
     url: &str,
     local: bool,
     limit: u64,
+    time: Option<Duration>,
     out: &mut dyn Write,
     cancel: &AtomicBool,
     progress: &dyn Fn(u64),
 ) -> Result<(u64, String), Failure> {
-    let mut child = start(url, local)?;
+    let mut child = start(url, local, time)?;
     let mut pipe = child.stdout.take().ok_or(NO_CURL)?;
     // Reading in its own thread lets Cancel work while the server is silent.
     let (send, receive) = mpsc::sync_channel::<Vec<u8>>(4);
@@ -160,14 +168,15 @@ pub fn download(
 }
 
 /// Downloads a small file into memory.
-pub fn fetch(url: &str, local: bool, limit: u64) -> Result<Vec<u8>, Failure> {
+pub fn fetch(url: &str, local: bool, limit: u64, cancel: &AtomicBool) -> Result<Vec<u8>, Failure> {
     let mut bytes = Vec::new();
     download(
         url,
         local,
         limit,
+        Some(SMALL_FILE),
         &mut bytes,
-        &AtomicBool::new(false),
+        cancel,
         &|_| {},
     )?;
     Ok(bytes)

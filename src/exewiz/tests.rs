@@ -11,6 +11,11 @@ pub(crate) fn fake(folder: &Path) -> Ewiz {
     let script = r#"#!/bin/sh
 state="${0%/*}/state"
 echo "$*" >>"$state/../calls"
+case $1 in install|remove)
+  if [ -f "$state/../busy" ]; then
+    echo 'Error: Another ExeWiz operation is in progress. Try again shortly.' >&2; exit 1
+  fi ;;
+esac
 case $1 in
 list)
   printf '['; comma=
@@ -36,7 +41,9 @@ install)
   fi
   case $version in *broken*) echo 'Error: It broke' >&2; exit 1 ;; esac
   cp "$2" "$state/$id.ewiz" ;;
-remove) rm "$state/$2.ewiz" ;;
+remove)
+  rm "$state/$2.ewiz"
+  if [ -f "$state/../busy-next" ]; then mv "$state/../busy-next" "$state/../busy"; fi ;;
 run) echo started ;;
 esac
 "#;

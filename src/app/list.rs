@@ -8,10 +8,12 @@ use wiz_ui::{Button, Icon};
 
 use super::view::search_id;
 use super::{Page, State, Store, parts};
+use crate::jobs::Action;
 use crate::library::CATEGORIES;
 use crate::setup;
 
 const ROW: f32 = 64.0;
+const GAP: f32 = 4.0;
 const ACTION: f32 = 100.0;
 
 impl Store {
@@ -61,13 +63,19 @@ impl Store {
         ui.horizontal(|ui| {
             ui.set_min_height(wiz_ui::CONTROL_HEIGHT);
             parts::heading(ui, self.title());
-            if self.page == Page::Updates && self.query.is_empty() && rows.len() > 1 {
+            let mut all = Vec::new();
+            if self.page == Page::Updates && self.query.is_empty() {
+                all.clone_from(&rows);
+                // An update from another library has a question of its own.
+                all.retain(|id| !self.switches_library(id));
+            }
+            if all.len() > 1 {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui
                         .add(Button::primary(Icon::Extract, "Update all"))
                         .clicked()
                     {
-                        self.update(rows.clone());
+                        self.update(all);
                     }
                 });
             }
@@ -79,13 +87,21 @@ impl Store {
             return;
         }
         self.selected = self.selected.min(rows.len() - 1);
+        ui.spacing_mut().item_spacing.y = GAP;
         egui::ScrollArea::vertical()
             .id_salt((self.title(), "rows"))
             .auto_shrink([false, false])
-            .show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 4.0;
-                for (at, id) in rows.iter().enumerate() {
-                    self.row(ui, at, id);
+            .show_rows(ui, ROW, rows.len(), |ui, visible| {
+                if self.focus_row && !visible.contains(&self.selected) {
+                    // It gets the keyboard once it has scrolled into view.
+                    let first = ui.max_rect().min;
+                    let below = self.selected as f32 - visible.start as f32;
+                    let row = first + vec2(0.0, below * (ROW + GAP));
+                    ui.scroll_to_rect(Rect::from_min_size(row, vec2(1.0, ROW)), None);
+                    ui.ctx().request_repaint();
+                }
+                for at in visible {
+                    self.row(ui, at, &rows[at]);
                 }
             });
     }
@@ -107,12 +123,53 @@ impl Store {
         if let Some(problem) = &self.list_problem {
             parts::warning(ui, problem);
         }
+        self.put_back(ui);
         if self.page == Page::Updates {
             for (name, newest, here, page) in self.elsewhere() {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(format!("{name} {newest} is out. You have {here}."));
                     ui.hyperlink_to("Download page", page);
                 });
+            }
+        }
+    }
+
+    /// Offers the old version of each app that an update left missing.
+    fn put_back(&mut self, ui: &mut Ui) {
+        for kept in self.kept.clone() {
+            let id = kept.info.id;
+            if self.tasks.contains_key(&id) || self.installed.contains_key(&id) {
+                continue;
+            }
+            let name = if kept.info.name.is_empty() {
+                &id
+            } else {
+                &kept.info.name
+            };
+            parts::warning(
+                ui,
+                &format!(
+                    "{name} is missing because an update did not finish. StoreWiz kept version {}.",
+                    kept.info.version
+                ),
+            );
+            ui.horizontal(|ui| {
+                if ui
+                    .add(Button::secondary(Icon::Recovery, "Put it back"))
+                    .clicked()
+                {
+                    self.start_task(&id, Action::Restore(kept.path.clone()));
+                }
+                if ui
+                    .add(Button::quiet(Icon::Trash, "Delete the old version"))
+                    .clicked()
+                {
+                    let _ = std::fs::remove_file(&kept.path);
+                    self.kept.retain(|other| other.path != kept.path);
+                }
+            });
+            if let Some(error) = self.errors.get(&id) {
+                parts::warning(ui, error);
             }
         }
     }
@@ -153,8 +210,15 @@ impl Store {
             // The next frame is when egui lets the row keep the arrow keys.
             ui.ctx().request_repaint();
         }
+        if response.gained_focus() {
+            // Rows out of view are not drawn, so Tab needs the next one to come up.
+            response.scroll_to_me(None);
+        }
         if response.has_focus() {
-            self.selected = at;
+            // While the keyboard is on its way to another row, that one counts.
+            if !self.focus_row {
+                self.selected = at;
+            }
             // Up and down move through the list here, not from widget to widget.
             ui.memory_mut(|m| {
                 let filter = egui::EventFilter {
@@ -185,7 +249,7 @@ impl Store {
             );
         }
         let icon = Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2(40.0, 40.0));
-        parts::icon(ui, icon, self.icon(self.app(id)));
+        parts::icon(ui, icon, self.icon(id).as_ref());
         let text = Rect::from_min_max(
             pos2(icon.right() + 12.0, rect.top() + 12.0),
             pos2(rect.right() - ACTION - 20.0, rect.bottom() - 8.0),
@@ -254,7 +318,10 @@ impl Store {
             State::Busy => {
                 let cancellable = self.tasks.get(id).is_some_and(|(_, control)| {
                     use crate::jobs::Stage;
-                    matches!(control.stage(), Stage::Waiting | Stage::Downloading)
+                    matches!(
+                        control.stage(),
+                        Stage::Waiting | Stage::Downloading | Stage::Paused
+                    )
                 });
                 if !cancellable {
                     ui.add(egui::Spinner::new().size(18.0));
@@ -265,16 +332,18 @@ impl Store {
             State::Install => (Button::primary(Icon::Extract, "Install"), "Install"),
             State::Update => (Button::primary(Icon::Refresh, "Update"), "Update"),
             State::Open => (Button::secondary(Icon::Open, "Open"), "Open"),
-            State::Elsewhere => {
+            State::Old | State::Elsewhere => {
                 if !large {
                     ui.label(parts::muted(ui, "Unavailable"));
                 }
                 return;
             }
         };
-        let response = ui.add(button);
+        // This lasts a moment. An app that starts now would hold up the update.
+        let ready = label != "Open" || !self.gap();
+        let response = ui.add_enabled(ready, button);
         let spoken = format!("{label} {name}");
-        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &spoken));
+        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ready, &spoken));
         if response.clicked() {
             match label {
                 "Cancel" => self.cancel(id),

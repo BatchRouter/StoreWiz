@@ -110,6 +110,16 @@ class Library(unittest.TestCase):
         self.write(entry(id="org.example.b"))
         self.assertIn("same as the file name", self.problems())
 
+    def test_addresses(self):
+        for good in ("https://example.org:8443/x?y=1", "https://xn--gthub-n4a.com/x",
+                     "https://[2001:db8::1]:8443/x", "https://192.0.2.1/x"):
+            self.assertTrue(library.https(good), good)
+        for bad in ("https://g\u0456thub.com/x", "https://github.com%40evil.org/x",
+                    "https://github.com;evil.org/x", "https://example.org:/x",
+                    "https://example.org:99999/x", "https://-o/x", "https:///x",
+                    "https://[::1/x", "https://[github.com]/x", "https://[::1]evil.org/x"):
+            self.assertFalse(library.https(bad), bad)
+
     def test_licenses(self):
         for good in ("MIT", "GPL-2.0+", "(MIT OR Apache-2.0) AND Zlib",
                      "Apache-2.0 WITH LLVM-exception", "LicenseRef-Own"):
