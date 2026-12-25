@@ -29,7 +29,7 @@ A library is an `index.json` file with icons next to it. Any web server with htt
 | `version` | A semantic version such as `1.2.0`. |
 | `released` | A date such as `2026-01-31`. |
 | `packages` | 1 to 8 downloads. |
-| `icon` | Added by the build: `path` (under `icons/`), `sha256` and `size`. |
+| `icon` | Added by the build: `path` (under `icons/`), `sha256` and `size`. StoreWiz shows a PNG of at most 128 by 128 pixels and 64 KiB. |
 
 All text is plain text on one line. Control characters and characters that hide or reorder text are refused.
 

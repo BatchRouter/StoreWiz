@@ -110,17 +110,20 @@ pub fn read_icon(cache: &Path, icon: &library::Icon, local: bool) -> Option<Pict
     decode(&bytes)
 }
 
-/// Reads a small PNG. Anything large is refused before room is made for it.
+/// Reads a PNG of at most 128 by 128 pixels. The size is checked in its header,
+/// before anything is unpacked.
 pub fn decode(bytes: &[u8]) -> Option<Picture> {
+    const MAX_SIDE: u32 = 128;
     let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
     decoder.set_transformations(
         png::Transformations::normalize_to_color8() | png::Transformations::ALPHA,
     );
-    let mut reader = decoder.read_info().ok()?;
-    let (width, height) = (reader.info().width, reader.info().height);
-    if width == 0 || height == 0 || width > 512 || height > 512 {
+    let header = decoder.read_header_info().ok()?;
+    let (width, height) = (header.width, header.height);
+    if width > MAX_SIDE || height > MAX_SIDE {
         return None;
     }
+    let mut reader = decoder.read_info().ok()?;
     let mut buffer = vec![0; reader.output_buffer_size()?];
     let info = reader.next_frame(&mut buffer).ok()?;
     buffer.truncate(info.buffer_size());

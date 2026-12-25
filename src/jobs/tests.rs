@@ -260,4 +260,17 @@ fn ages_and_icons() {
     .unwrap();
     assert_eq!(picture.size, [128, 128]);
     assert_eq!(picture.rgba.len(), 128 * 128 * 4);
+    let square = |side: u32| {
+        let mut bytes = Vec::new();
+        let mut encoder = png::Encoder::new(&mut bytes, side, side);
+        encoder.set_color(png::ColorType::Grayscale);
+        let pixels = vec![0; (side * side) as usize];
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(&pixels).unwrap();
+        writer.finish().unwrap();
+        bytes
+    };
+    assert_eq!(decode(&square(1)).unwrap().size, [1, 1]);
+    assert_eq!(decode(&square(128)).unwrap().size, [128, 128]);
+    assert!(decode(&square(129)).is_none());
 }
