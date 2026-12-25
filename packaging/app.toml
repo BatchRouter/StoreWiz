@@ -1,0 +1,27 @@
+# What BuildWiz needs to know about StoreWiz. All settings:
+# https://github.com/BatchRouter/BuildWiz#settings
+name = "StoreWiz"
+id = "com.batchrouter.StoreWiz"
+publisher = "BatchRouter <hello@batchrouter.com>"
+publisher-url = "https://batchrouter.com"
+git-libraries = ["BatchRouter/CoreWiz", "BatchRouter/CopyWiz"]
+summary = "Find, install and update apps packed as .ewz files"
+description = """
+StoreWiz lists the apps of a library and checks each download before
+ExeWiz installs it for your account."""
+
+[linux]
+comment = "Find, install and update apps"
+categories = "System;PackageManager;"
+section = "admin"
+needs = ["curl"]
+
+[windows]
+# Never change it: an update finds the installed copy by this id.
+id = "9702399E-F99A-4B0E-ADD1-D61C70982AE6"
+after-install = "--get-exewiz"
+after-install-text = "Getting ExeWiz, which installs the apps"
+
+[test]
+# install.sh also gets ExeWiz.
+installer-uses-network = true
