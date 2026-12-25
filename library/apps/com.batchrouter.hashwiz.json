@@ -10,19 +10,21 @@
   "categories": [
     "files"
   ],
-  "version": "0.2.1",
+  "version": "0.3.0",
   "released": "2026-12-25",
   "packages": [
     {
       "targets": [
+        "linux-arm64",
         "linux-x64",
         "macos-arm64",
         "macos-x64",
+        "windows-arm64",
         "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/HashWiz/releases/download/v0.2.1/HashWiz-Setup.ewz",
-      "size": 64290740,
-      "sha256": "1cfebbfa6fcb8425d4401129f409e4efa7bdf4f3648c72639bc1973a6554e411"
+      "url": "https://github.com/BatchRouter/HashWiz/releases/download/v0.3.0/HashWiz-Setup.ewz",
+      "size": 132916784,
+      "sha256": "9e0cb8d4cb6cb6ab09b769f900034d94a03bae5926be1ab2f26908b4875315ba"
     }
   ]
 }

@@ -10,16 +10,17 @@
   "categories": [
     "system"
   ],
-  "version": "0.1.5",
+  "version": "0.2.0",
   "released": "2026-12-25",
   "packages": [
     {
       "targets": [
+        "windows-arm64",
         "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/KeyWiz/releases/download/v0.1.5/KeyWiz-Setup.ewz",
-      "size": 4149453,
-      "sha256": "5945357643b38afce2eff84c78d3e4b7ba5c76ac9379c0fbd48aabf820735062"
+      "url": "https://github.com/BatchRouter/KeyWiz/releases/download/v0.2.0/KeyWiz-Setup.ewz",
+      "size": 8400308,
+      "sha256": "639eeb011235ab374e12a5a3268863882c6573636700d01eca8f0899c908e403"
     }
   ]
 }

@@ -1,0 +1,30 @@
+{
+  "id": "com.batchrouter.mcpwiz",
+  "name": "McpWiz",
+  "summary": "Let an AI assistant use the Wiz tools, with your permission.",
+  "description": "McpWiz connects MCP clients to the Wiz tools on your computer. An assistant can look at files in the folders you choose, and only does more when you allow it. It comes with the mwz command.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/McpWiz/",
+  "source": "https://github.com/BatchRouter/McpWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "developer"
+  ],
+  "version": "0.5.0",
+  "released": "2026-12-25",
+  "packages": [
+    {
+      "targets": [
+        "linux-arm64",
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "windows-arm64",
+        "windows-x64"
+      ],
+      "url": "https://github.com/BatchRouter/McpWiz/releases/download/v0.5.0/McpWiz-Setup.ewz",
+      "size": 168689464,
+      "sha256": "b036d21d35ee08d6dcf5fa84820de6fc1fdc8a37815656044e2630b7daac4d38"
+    }
+  ]
+}

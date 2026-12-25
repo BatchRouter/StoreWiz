@@ -10,19 +10,21 @@
   "categories": [
     "developer"
   ],
-  "version": "0.2.2",
+  "version": "0.3.0",
   "released": "2026-12-25",
   "packages": [
     {
       "targets": [
+        "linux-arm64",
         "linux-x64",
         "macos-arm64",
         "macos-x64",
+        "windows-arm64",
         "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/BenchWiz/releases/download/v0.2.2/BenchWiz-Setup.ewz",
-      "size": 60274440,
-      "sha256": "2119582f96935db9b0e5e037d348aa57a7191a424ebb7d6e1e69fdabad4cb8d1"
+      "url": "https://github.com/BatchRouter/BenchWiz/releases/download/v0.3.0/BenchWiz-Setup.ewz",
+      "size": 125213332,
+      "sha256": "b3c76aaa7a7ff92e37ab281df949a286ae97a935eca0db4e7636f7bba603b1c2"
     }
   ]
 }

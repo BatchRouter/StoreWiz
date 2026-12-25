@@ -10,16 +10,17 @@
   "categories": [
     "files"
   ],
-  "version": "0.1.6",
+  "version": "0.2.0",
   "released": "2026-12-25",
   "packages": [
     {
       "targets": [
+        "windows-arm64",
         "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/FileWiz/releases/download/v0.1.6/FileWiz-Setup.ewz",
-      "size": 4670717,
-      "sha256": "9717110cb0c549688405b32058cb0555ffba282370bbed07ff41ff7c4b9e9df2"
+      "url": "https://github.com/BatchRouter/FileWiz/releases/download/v0.2.0/FileWiz-Setup.ewz",
+      "size": 9435463,
+      "sha256": "98497fbd16151af959fdc082a67422ff8c5dc3e88991001461a2ff0048b1a647"
     }
   ]
 }

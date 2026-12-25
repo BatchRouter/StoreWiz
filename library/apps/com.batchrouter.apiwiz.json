@@ -10,19 +10,21 @@
   "categories": [
     "developer"
   ],
-  "version": "0.2.3",
+  "version": "0.3.0",
   "released": "2026-12-25",
   "packages": [
     {
       "targets": [
+        "linux-arm64",
         "linux-x64",
         "macos-arm64",
         "macos-x64",
+        "windows-arm64",
         "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/ApiWiz/releases/download/v0.2.3/ApiWiz-Setup.ewz",
-      "size": 74675831,
-      "sha256": "48b234b6d76e68b8ca93546a5ed8b14cea344d67f1abdc1fd0ca8671996ad828"
+      "url": "https://github.com/BatchRouter/ApiWiz/releases/download/v0.3.0/ApiWiz-Setup.ewz",
+      "size": 150649199,
+      "sha256": "530a96f6119b61b02e60db7f73d8387839ddeee46c8137238d589456922f8080"
     }
   ]
 }

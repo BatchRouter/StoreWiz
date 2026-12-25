@@ -11,19 +11,21 @@
     "files",
     "system"
   ],
-  "version": "0.6.6",
-  "released": "2026-12-23",
+  "version": "0.7.0",
+  "released": "2026-12-25",
   "packages": [
     {
       "targets": [
-        "windows-x64",
+        "linux-arm64",
         "linux-x64",
+        "macos-arm64",
         "macos-x64",
-        "macos-arm64"
+        "windows-arm64",
+        "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/SpaceWiz/releases/download/v0.6.6/SpaceWiz-Setup.ewz",
-      "size": 25807712,
-      "sha256": "ab79c5132846ac52c854b77d1562d2bb41eaffbfd555e776f4fdcdd84273c58b"
+      "url": "https://github.com/BatchRouter/SpaceWiz/releases/download/v0.7.0/SpaceWiz-Setup.ewz",
+      "size": 41173860,
+      "sha256": "ed3788f771ae3e0660c5c81fc44efbe4ff7272be7083af7217545e27884e301c"
     }
   ]
 }
