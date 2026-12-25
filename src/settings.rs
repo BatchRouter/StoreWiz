@@ -15,14 +15,15 @@ pub struct Folders {
 }
 
 /// The per-user folders of this system.
-pub fn folders() -> Folders {
-    let env = |key| {
-        std::env::var_os(key)
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-    };
-    let home = env(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
-    let under_home = |rest: &str| home.as_ref().map(|home| home.join(rest));
+pub fn folders() -> Result<Folders, String> {
+    folders_from(|key| std::env::var_os(key).map(PathBuf::from))
+}
+
+/// Without a folder of its own StoreWiz stops. A shared one, such as `/tmp`,
+/// can hold files that somebody else prepared.
+fn folders_from(env: impl Fn(&str) -> Option<PathBuf>) -> Result<Folders, String> {
+    let env = |key| env(key).filter(|path| path.is_absolute());
+    let under_home = |rest: &str| env("HOME").map(|home| home.join(rest));
     let (config, cache) = if cfg!(windows) {
         (env("APPDATA"), env("LOCALAPPDATA"))
     } else if cfg!(target_os = "macos") {
@@ -36,11 +37,18 @@ pub fn folders() -> Folders {
             env("XDG_CACHE_HOME").or_else(|| under_home(".cache")),
         )
     };
-    let fallback = std::env::temp_dir();
-    Folders {
-        config: config.unwrap_or_else(|| fallback.clone()).join("StoreWiz"),
-        cache: cache.unwrap_or(fallback).join("StoreWiz"),
-    }
+    let (Some(config), Some(cache)) = (config, cache) else {
+        return Err(if cfg!(windows) {
+            "StoreWiz cannot find your settings folders. Set APPDATA and LOCALAPPDATA to their full paths."
+        } else {
+            "StoreWiz cannot find your home folder. Set HOME to its full path."
+        }
+        .to_owned());
+    };
+    Ok(Folders {
+        config: config.join("StoreWiz"),
+        cache: cache.join("StoreWiz"),
+    })
 }
 
 #[derive(Serialize, Deserialize)]
@@ -102,6 +110,15 @@ pub fn add(list: &mut Vec<String>, typed: &str, local: bool) -> Result<(), Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn without_a_home_folder_there_is_an_error() {
+        assert!(folders_from(|_| None).is_err());
+        assert!(folders_from(|_| Some("relative".into())).is_err());
+        let own = std::env::temp_dir();
+        let found = folders_from(|_| Some(own.clone())).unwrap();
+        assert!(found.config.starts_with(&own) && found.cache.starts_with(&own));
+    }
 
     #[test]
     fn saved_libraries_come_back_and_bad_ones_are_dropped() {

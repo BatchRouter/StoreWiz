@@ -18,12 +18,16 @@ fn main() {
         None => window(),
         Some("--version") => println!("storewiz {}", env!("CARGO_PKG_VERSION")),
         // The installers call this, so that apps can be installed at once.
-        Some("--get-exewiz") => match setup::from_command_line(&settings::folders().cache) {
+        Some("--get-exewiz") => match setup::from_command_line(&folders().cache) {
             Ok(message) => println!("{message}"),
             Err(message) => fail(&message),
         },
         Some(_) => fail("Usage: storewiz [--version | --get-exewiz]"),
     }
+}
+
+fn folders() -> settings::Folders {
+    settings::folders().unwrap_or_else(|message| fail(&message))
 }
 
 fn fail(message: &str) -> ! {
@@ -32,6 +36,7 @@ fn fail(message: &str) -> ! {
 }
 
 fn window() {
+    let folders = folders();
     let options = eframe::NativeOptions {
         viewport: wiz_ui::frameless(egui::ViewportBuilder::default())
             .with_app_id("com.batchrouter.StoreWiz")
@@ -52,7 +57,7 @@ fn window() {
             let local = std::env::var_os("STOREWIZ_TEST").is_some();
             Ok(Box::new(app::Store::start(
                 creation.egui_ctx.clone(),
-                settings::folders(),
+                folders,
                 local,
                 exewiz::find,
             )))
