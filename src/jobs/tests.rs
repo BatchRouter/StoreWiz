@@ -69,6 +69,16 @@ impl Setup {
         version: &str,
         replace: Option<Installed>,
     ) -> Result<(), Failure> {
+        self.run_with(Arc::default(), package, version, replace)
+    }
+
+    fn run_with(
+        &self,
+        control: Arc<Control>,
+        package: Package,
+        version: &str,
+        replace: Option<Installed>,
+    ) -> Result<(), Failure> {
         let task = Task {
             id: "org.example.a".into(),
             action: Action::Install {
@@ -77,7 +87,7 @@ impl Setup {
                 from: String::new(),
                 replace,
             },
-            control: Arc::default(),
+            control,
         };
         let cache = self.folder.path().join("cache");
         let result = perform(&task, Some(&self.ewiz), &cache, true);
@@ -176,15 +186,16 @@ fn the_old_version_is_kept_when_it_cannot_be_put_back() {
         "org.example.a 1.0.0\n"
     );
     // While the app is gone or still at that version, the file stays.
-    drop_replaced(&setup.ewiz, &cache);
+    let offered = kept_versions(&setup.ewiz, &cache);
+    assert_eq!((offered.len(), &offered[0].path), (1, &kept));
     assert!(kept.exists());
     std::fs::remove_file(full).unwrap();
     setup.run(first, "1.0.0", None).unwrap();
-    drop_replaced(&setup.ewiz, &cache);
+    assert!(kept_versions(&setup.ewiz, &cache).is_empty());
     assert!(kept.exists());
     setup.ewiz.remove("org.example.a").unwrap();
     setup.run(next, "1.1.0", None).unwrap();
-    drop_replaced(&setup.ewiz, &cache);
+    assert!(kept_versions(&setup.ewiz, &cache).is_empty());
     assert!(!kept.exists());
 }
 
@@ -290,4 +301,75 @@ fn ages_and_icons() {
     assert_eq!(decode(&square(1)).unwrap().size, [1, 1]);
     assert_eq!(decode(&square(128)).unwrap().size, [128, 128]);
     assert!(decode(&square(129)).is_none());
+}
+
+/// Installs version 1.0.0 and starts an update. As soon as the old copy is
+/// removed ExeWiz is busy, for as long as `busy` says.
+fn busy_update(busy: impl FnOnce(&Control) + Send) -> (Setup, Result<(), Failure>) {
+    let setup = Setup::new();
+    let first = setup.package("a.ewz", "org.example.a 1.0.0\n");
+    setup.run(first, "1.0.0", None).unwrap();
+    let old = setup.ewiz.list().unwrap().remove(0);
+    let file = setup.folder.path().join("busy");
+    std::fs::write(setup.folder.path().join("busy-next"), "").unwrap();
+    let next = setup.package("b.ewz", "org.example.a 1.1.0\n");
+    let control = Arc::new(Control::default());
+    let result = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let started = Instant::now();
+            while !file.exists() || control.stage() != Stage::Paused {
+                assert!(started.elapsed() < Duration::from_secs(10), "no wait");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert!(control.gap.load(Ordering::Relaxed));
+            busy(&control);
+            let _ = std::fs::remove_file(&file);
+        });
+        setup.run_with(control.clone(), next, "1.1.0", Some(old))
+    });
+    assert!(!control.gap.load(Ordering::Relaxed));
+    assert_ne!(control.stage(), Stage::Paused);
+    (setup, result)
+}
+
+#[test]
+fn an_update_waits_for_another_operation_of_exewiz() {
+    let (setup, result) = busy_update(|_| std::thread::sleep(Duration::from_millis(300)));
+    assert_eq!(result, Ok(()));
+    assert_eq!(setup.version().as_deref(), Some("1.1.0"));
+    assert!(setup.downloads().is_empty());
+}
+
+#[test]
+fn the_old_version_comes_back_after_a_long_wait_or_cancel() {
+    let (setup, result) = busy_update(|_| std::thread::sleep(Duration::from_secs(3)));
+    assert!(said(result).ends_with("The old version was put back."));
+    assert_eq!(setup.version().as_deref(), Some("1.0.0"));
+    assert!(setup.downloads().is_empty());
+    let (setup, result) = busy_update(|control| {
+        control.cancel.store(true, Ordering::Relaxed);
+        std::thread::sleep(Duration::from_secs(1));
+    });
+    assert_eq!(result, Err(Failure::Cancelled));
+    assert_eq!(setup.version().as_deref(), Some("1.0.0"));
+    assert!(setup.downloads().is_empty());
+}
+
+#[test]
+fn a_kept_version_is_put_back() {
+    let setup = Setup::new();
+    let cache = setup.folder.path().join("cache");
+    let kept = cache.join("downloads/previous-0-1.ewiz");
+    std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+    std::fs::write(&kept, "org.example.a 1.0.0\n").unwrap();
+    let offered = kept_versions(&setup.ewiz, &cache).remove(0);
+    assert_eq!(offered.info.version, "1.0.0");
+    let task = Task {
+        id: offered.info.id,
+        action: Action::Restore(offered.path),
+        control: Arc::default(),
+    };
+    perform(&task, Some(&setup.ewiz), &cache, true).unwrap();
+    assert_eq!(setup.version().as_deref(), Some("1.0.0"));
+    assert!(!kept.exists());
 }

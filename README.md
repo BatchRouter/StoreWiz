@@ -53,7 +53,7 @@ A listing means that the file is the one that was reviewed. It is not a promise 
 
 ### Updates
 
-ExeWiz does not replace an installed unsigned copy with another one. For unsigned packages StoreWiz asks you, removes the old copy and installs the new one. If the new one fails, it puts the old one back. If that fails too, StoreWiz keeps the old version and says where the file is.
+ExeWiz does not replace an installed unsigned copy with another one. For unsigned packages StoreWiz asks you, removes the old copy and installs the new one. If the new one fails, it puts the old one back. If that fails too, StoreWiz keeps the old version, says where the file is and offers to put it back, also after a restart.
 
 StoreWiz updates the ExeWiz it set up. If yours came from a Linux package, StoreWiz tells you about a new version and leaves it alone. The same goes for StoreWiz itself, unless you installed it with ExeWiz.
 

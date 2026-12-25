@@ -14,7 +14,7 @@ use std::sync::{Arc, atomic::Ordering, mpsc};
 use eframe::egui::{self, TextureHandle};
 
 use crate::exewiz::{Ewiz, Installed};
-use crate::jobs::{self, Action, Control, Fetched, Message, Sender, Stage, Task, Versions};
+use crate::jobs::{self, Action, Control, Fetched, Kept, Message, Sender, Stage, Task, Versions};
 use crate::library::{self, App, Package};
 use crate::net::Failure;
 use crate::settings::{self, Folders, Origin, Origins, STANDARD_LIBRARY};
@@ -90,6 +90,8 @@ pub struct Store {
     /// Which library each app came from.
     origins: Origins,
     list_problem: Option<String>,
+    /// Old versions of apps that are missing after an update.
+    kept: Vec<Kept>,
 
     tasks: HashMap<String, (Action, Arc<Control>)>,
     /// The person closed the window while ExeWiz was halfway.
@@ -148,6 +150,7 @@ impl Store {
             installed: HashMap::new(),
             origins,
             list_problem: None,
+            kept: Vec::new(),
             tasks: HashMap::new(),
             closing: false,
             errors: HashMap::new(),
@@ -247,6 +250,7 @@ impl Store {
                         }
                     }
                 }
+                Message::Kept(kept) => self.kept = kept,
                 Message::Engine(versions) => self.versions = versions,
                 Message::Finished {
                     id,
@@ -286,7 +290,8 @@ impl Store {
                 version: version.to_string(),
             }),
             Action::Remove => None,
-            Action::Engine => return,
+            // A put-back copy is the one the note is about.
+            Action::Restore(_) | Action::Engine => return,
         };
         self.origins = settings::note_origin(&self.folders.config, id, origin);
         self.join();
@@ -634,9 +639,12 @@ impl Store {
     /// Whether ExeWiz is installing or removing. Ending StoreWiz then could
     /// leave an app removed and nothing put in its place.
     fn halfway(&self) -> bool {
-        self.tasks
-            .values()
-            .any(|(_, control)| matches!(control.stage(), Stage::Installing | Stage::Removing))
+        self.tasks.values().any(|(_, control)| {
+            matches!(
+                control.stage(),
+                Stage::Installing | Stage::Removing | Stage::Paused
+            )
+        })
     }
 
     /// Holds a close request back until the running step ends.
@@ -659,7 +667,17 @@ impl Store {
         }
     }
 
+    /// Whether an update has removed an app and not installed it again yet.
+    fn gap(&self) -> bool {
+        self.tasks
+            .values()
+            .any(|(_, control)| control.gap.load(Ordering::Relaxed))
+    }
+
     fn open(&mut self, id: &str) {
+        if self.gap() {
+            return;
+        }
         let (Some(ewiz), Some(app)) = (self.ewiz.clone(), self.installed.get(id)) else {
             return;
         };

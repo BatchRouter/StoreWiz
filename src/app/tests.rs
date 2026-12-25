@@ -517,3 +517,45 @@ fn nobody_takes_over_while_the_standard_library_is_unread() {
     );
     assert!(shown.contains("The standard library could not be read"));
 }
+
+#[test]
+fn nothing_opens_while_an_app_is_being_replaced() {
+    let folder = tempfile::tempdir().unwrap();
+    let (_, mut store) = store(folder.path());
+    store.installed = [installed("org.example.a", "1.0.0", None)].into();
+    store.ewiz = Some(Ewiz {
+        program: "/nowhere/ewiz".into(),
+        env: Vec::new(),
+    });
+    let control = Arc::new(Control::default());
+    let task = (Action::Remove, control.clone());
+    store.tasks.insert("org.example.z".into(), task);
+    control.gap.store(true, Ordering::Relaxed);
+    let wait = Duration::from_millis(300);
+    // The icons and libraries are quiet here, so only Open can answer.
+    while store.events.recv_timeout(wait).is_ok() {}
+    store.press("org.example.a");
+    assert!(store.events.recv_timeout(wait).is_err());
+    control.gap.store(false, Ordering::Relaxed);
+    store.press("org.example.a");
+    let answer = store.events.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(matches!(answer, Message::Opened { .. }));
+}
+
+#[test]
+fn a_kept_version_is_offered_while_its_app_is_missing() {
+    let folder = tempfile::tempdir().unwrap();
+    let (context, mut store) = store(folder.path());
+    let info = serde_json::json!({"id": "org.example.gone", "name": "Gone", "version": "1.0.0"});
+    let kept = Kept {
+        info: serde_json::from_value(info).unwrap(),
+        path: folder.path().join("previous-0-1.ewiz"),
+    };
+    store.sender.post(Message::Kept(vec![kept]));
+    store.poll(&context);
+    let shown = words(&context, &mut store);
+    assert!(shown.contains("Gone is missing"), "{shown}");
+    assert!(shown.contains("Put it back"), "{shown}");
+    store.installed = [installed("org.example.gone", "1.0.0", None)].into();
+    assert!(!words(&context, &mut store).contains("Gone is missing"));
+}

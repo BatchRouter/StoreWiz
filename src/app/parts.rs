@@ -135,6 +135,7 @@ pub fn progress(control: &Control, total: Option<u64>) -> (String, Option<f32>) 
         Stage::Checking => "Checking the file.",
         Stage::Installing => "Installing.",
         Stage::Removing => "Removing.",
+        Stage::Paused => "Waiting for ExeWiz to finish something else.",
         Stage::Downloading => {
             let done = control.done.load(Ordering::Relaxed);
             return download(done, total.unwrap_or(0), control.seconds());

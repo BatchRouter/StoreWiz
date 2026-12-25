@@ -8,6 +8,7 @@ use wiz_ui::{Button, Icon};
 
 use super::view::search_id;
 use super::{Page, State, Store, parts};
+use crate::jobs::Action;
 use crate::library::CATEGORIES;
 use crate::setup;
 
@@ -122,12 +123,53 @@ impl Store {
         if let Some(problem) = &self.list_problem {
             parts::warning(ui, problem);
         }
+        self.put_back(ui);
         if self.page == Page::Updates {
             for (name, newest, here, page) in self.elsewhere() {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(format!("{name} {newest} is out. You have {here}."));
                     ui.hyperlink_to("Download page", page);
                 });
+            }
+        }
+    }
+
+    /// Offers the old version of each app that an update left missing.
+    fn put_back(&mut self, ui: &mut Ui) {
+        for kept in self.kept.clone() {
+            let id = kept.info.id;
+            if self.tasks.contains_key(&id) || self.installed.contains_key(&id) {
+                continue;
+            }
+            let name = if kept.info.name.is_empty() {
+                &id
+            } else {
+                &kept.info.name
+            };
+            parts::warning(
+                ui,
+                &format!(
+                    "{name} is missing because an update did not finish. StoreWiz kept version {}.",
+                    kept.info.version
+                ),
+            );
+            ui.horizontal(|ui| {
+                if ui
+                    .add(Button::secondary(Icon::Recovery, "Put it back"))
+                    .clicked()
+                {
+                    self.start_task(&id, Action::Restore(kept.path.clone()));
+                }
+                if ui
+                    .add(Button::quiet(Icon::Trash, "Delete the old version"))
+                    .clicked()
+                {
+                    let _ = std::fs::remove_file(&kept.path);
+                    self.kept.retain(|other| other.path != kept.path);
+                }
+            });
+            if let Some(error) = self.errors.get(&id) {
+                parts::warning(ui, error);
             }
         }
     }
@@ -276,7 +318,10 @@ impl Store {
             State::Busy => {
                 let cancellable = self.tasks.get(id).is_some_and(|(_, control)| {
                     use crate::jobs::Stage;
-                    matches!(control.stage(), Stage::Waiting | Stage::Downloading)
+                    matches!(
+                        control.stage(),
+                        Stage::Waiting | Stage::Downloading | Stage::Paused
+                    )
                 });
                 if !cancellable {
                     ui.add(egui::Spinner::new().size(18.0));
@@ -294,9 +339,11 @@ impl Store {
                 return;
             }
         };
-        let response = ui.add(button);
+        // This lasts a moment. An app that starts now would hold up the update.
+        let ready = label != "Open" || !self.gap();
+        let response = ui.add_enabled(ready, button);
         let spoken = format!("{label} {name}");
-        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &spoken));
+        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ready, &spoken));
         if response.clicked() {
             match label {
                 "Cancel" => self.cancel(id),
