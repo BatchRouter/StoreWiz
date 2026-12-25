@@ -17,3 +17,5 @@ Say what you did, what happened and which version you used. For a listed program
 ## What it does not protect
 
 A library's keeper decides what the entries say, so a bad library can offer a bad program with a matching hash. A listing is not a promise that a program is safe. Installed programs run with your own rights.
+
+StoreWiz checks the size and SHA-256 of a download itself and does not mark the file as coming from the internet. Windows SmartScreen and macOS Gatekeeper therefore do not check the apps it installs.
