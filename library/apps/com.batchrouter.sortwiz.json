@@ -1,0 +1,30 @@
+{
+  "id": "com.batchrouter.sortwiz",
+  "name": "SortWiz",
+  "summary": "Sort a folder full of files into folders by what is in them.",
+  "description": "SortWiz sorts photos by date and place, music by artist, films and series by name, and documents by kind. It shows every move first, never replaces a file and can put everything back.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/SortWiz/",
+  "source": "https://github.com/BatchRouter/SortWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "files"
+  ],
+  "version": "0.1.0",
+  "released": "2026-12-25",
+  "packages": [
+    {
+      "targets": [
+        "linux-arm64",
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "windows-arm64",
+        "windows-x64"
+      ],
+      "url": "https://github.com/BatchRouter/SortWiz/releases/download/v0.1.0/SortWiz-Setup.ewz",
+      "size": 60576968,
+      "sha256": "1709fb8cca66c55c4ba9d94fad8c7a5bd75aa7ea1b505f7e116c6bb31fd6154d"
+    }
+  ]
+}

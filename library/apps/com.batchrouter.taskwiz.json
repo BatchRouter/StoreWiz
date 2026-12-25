@@ -1,0 +1,30 @@
+{
+  "id": "com.batchrouter.taskwiz",
+  "name": "TaskWiz",
+  "summary": "See which programs use your processor, memory and disk.",
+  "description": "TaskWiz lists the running programs with what they use, and can end one that hangs. It has a desktop window and the twz command.",
+  "publisher": "BatchRouter",
+  "homepage": "https://github.com/BatchRouter/TaskWiz",
+  "source": "https://github.com/BatchRouter/TaskWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "system"
+  ],
+  "version": "0.3.0",
+  "released": "2026-12-25",
+  "packages": [
+    {
+      "targets": [
+        "linux-arm64",
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "windows-arm64",
+        "windows-x64"
+      ],
+      "url": "https://github.com/BatchRouter/TaskWiz/releases/download/v0.3.0/TaskWiz-Setup.ewz",
+      "size": 139805791,
+      "sha256": "ec543e81ddceb2714e6ba8c0ccea0ad2b82fc68866ba2915ebd76b515fefd7ae"
+    }
+  ]
+}

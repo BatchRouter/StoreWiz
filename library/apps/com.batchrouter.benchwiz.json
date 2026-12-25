@@ -1,0 +1,30 @@
+{
+  "id": "com.batchrouter.benchwiz",
+  "name": "BenchWiz",
+  "summary": "Measure how long commands take and how fast a disk is.",
+  "description": "BenchWiz runs commands several times and compares how long they take. It also measures reading and writing temporary files, and saves every sample as JSON. It has a desktop window and the bwiz command.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/BenchWiz/",
+  "source": "https://github.com/BatchRouter/BenchWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "developer"
+  ],
+  "version": "0.3.0",
+  "released": "2026-12-25",
+  "packages": [
+    {
+      "targets": [
+        "linux-arm64",
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "windows-arm64",
+        "windows-x64"
+      ],
+      "url": "https://github.com/BatchRouter/BenchWiz/releases/download/v0.3.0/BenchWiz-Setup.ewz",
+      "size": 125213332,
+      "sha256": "b3c76aaa7a7ff92e37ab281df949a286ae97a935eca0db4e7636f7bba603b1c2"
+    }
+  ]
+}

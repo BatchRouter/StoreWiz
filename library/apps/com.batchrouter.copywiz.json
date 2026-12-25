@@ -11,21 +11,21 @@
     "files",
     "system"
   ],
-  "version": "0.5.2",
-  "released": "2026-12-23",
+  "version": "0.5.5",
+  "released": "2026-12-25",
   "packages": [
     {
       "targets": [
-        "windows-x64",
-        "windows-arm64",
-        "linux-x64",
         "linux-arm64",
+        "linux-x64",
+        "macos-arm64",
         "macos-x64",
-        "macos-arm64"
+        "windows-arm64",
+        "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/CopyWiz/releases/download/v0.5.2/CopyWiz-Setup.ewz",
-      "size": 76436728,
-      "sha256": "6784448888556fdd364dfad3149aa34abe1b3e5e52f06aad8c59f97280d142c6"
+      "url": "https://github.com/BatchRouter/CopyWiz/releases/download/v0.5.5/CopyWiz-Setup.ewz",
+      "size": 80203739,
+      "sha256": "5265e3933ef2fc5136bd850c9406cbe1991444d0ac936e375191bf883f976e48"
     }
   ]
 }
