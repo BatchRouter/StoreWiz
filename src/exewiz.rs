@@ -156,6 +156,12 @@ pub fn refused_replacement(message: &str) -> bool {
     message.contains("cannot replace the installed copy")
 }
 
+/// Whether ExeWiz did nothing because another of its operations is running, for
+/// example an app that is being opened.
+pub fn busy(message: &str) -> bool {
+    message.contains("Another ExeWiz operation is in progress")
+}
+
 /// The line of ExeWiz's error that says what happened, without hidden
 /// characters and not too long.
 fn explain(stderr: &[u8]) -> String {

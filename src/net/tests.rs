@@ -64,6 +64,7 @@ fn downloads_and_hashes() {
         &format!("{base}/ok"),
         true,
         5,
+        None,
         &mut out,
         &AtomicBool::new(false),
         &|_| {},
@@ -78,29 +79,87 @@ fn downloads_and_hashes() {
 fn plain_http_is_refused_unless_it_is_the_test_server() {
     let base = serve();
     assert_eq!(
-        message(fetch(&format!("{base}/ok"), false, 10)),
+        message(fetch(
+            &format!("{base}/ok"),
+            false,
+            10,
+            &AtomicBool::new(false)
+        )),
         "Only https addresses can be used."
     );
-    assert!(message(fetch("http://example.org/", true, 10)).starts_with("Only https"));
-    assert!(message(fetch("file:///etc/passwd", true, 10)).starts_with("Only https"));
+    assert!(
+        message(fetch(
+            "http://example.org/",
+            true,
+            10,
+            &AtomicBool::new(false)
+        ))
+        .starts_with("Only https")
+    );
+    assert!(
+        message(fetch(
+            "file:///etc/passwd",
+            true,
+            10,
+            &AtomicBool::new(false)
+        ))
+        .starts_with("Only https")
+    );
 }
 
 #[test]
 fn a_redirect_to_plain_http_is_refused() {
     let base = serve();
-    assert!(message(fetch(&format!("{base}/away"), true, 10)).contains("not allowed"));
+    assert!(
+        message(fetch(
+            &format!("{base}/away"),
+            true,
+            10,
+            &AtomicBool::new(false)
+        ))
+        .contains("not allowed")
+    );
 }
 
 #[test]
 fn too_large_and_missing() {
     let base = serve();
-    assert_eq!(message(fetch(&format!("{base}/ok"), true, 4)), TOO_LARGE);
     assert_eq!(
-        message(fetch(&format!("{base}/big"), true, 1000)),
+        message(fetch(
+            &format!("{base}/ok"),
+            true,
+            4,
+            &AtomicBool::new(false)
+        )),
         TOO_LARGE
     );
-    assert!(message(fetch(&format!("{base}/no"), true, 10)).contains("does not have"));
-    assert!(message(fetch("http://127.0.0.1:1/", true, 10)).starts_with("No connection"));
+    assert_eq!(
+        message(fetch(
+            &format!("{base}/big"),
+            true,
+            1000,
+            &AtomicBool::new(false)
+        )),
+        TOO_LARGE
+    );
+    assert!(
+        message(fetch(
+            &format!("{base}/no"),
+            true,
+            10,
+            &AtomicBool::new(false)
+        ))
+        .contains("does not have")
+    );
+    assert!(
+        message(fetch(
+            "http://127.0.0.1:1/",
+            true,
+            10,
+            &AtomicBool::new(false)
+        ))
+        .starts_with("No connection")
+    );
 }
 
 #[test]
@@ -112,10 +171,31 @@ fn cancel_works_while_the_server_is_silent() {
         &format!("{base}/slow"),
         true,
         100,
+        None,
         &mut Vec::new(),
         &cancel,
         &|_| cancel.store(true, Ordering::Relaxed),
     );
     assert_eq!(result, Err(Failure::Cancelled));
+    assert!(started.elapsed() < Duration::from_secs(10));
+}
+
+#[test]
+fn a_download_that_takes_too_long_is_stopped() {
+    let base = serve();
+    let started = std::time::Instant::now();
+    let result = download(
+        &format!("{base}/slow"),
+        true,
+        100,
+        Some(Duration::from_secs(1)),
+        &mut Vec::new(),
+        &AtomicBool::new(false),
+        &|_| {},
+    );
+    assert_eq!(
+        result,
+        Err("The server stopped answering. Try again.".into())
+    );
     assert!(started.elapsed() < Duration::from_secs(10));
 }

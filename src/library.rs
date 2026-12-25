@@ -4,10 +4,13 @@
 //! An index comes from the network, so every value is checked here. A bad entry
 //! is left out. A bad file is refused as a whole.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::net::Ipv6Addr;
 
 use semver::Version;
 use serde::Deserialize;
+
+use crate::settings::STANDARD_LIBRARY;
 
 /// The only index format this version reads.
 pub const FORMAT: u64 = 1;
@@ -70,8 +73,9 @@ pub struct App {
     pub released: String,
     pub packages: Vec<Package>,
     pub icon: Option<Icon>,
-    /// The name of the library this entry came from.
+    /// The name of the library this entry came from, and its address.
     pub library: String,
+    pub from: String,
 }
 
 impl App {
@@ -112,6 +116,8 @@ pub struct Library {
     pub apps: Vec<App>,
     /// Entries that were left out because they did not pass the checks.
     pub skipped: usize,
+    /// Entries that were left out because only the standard library may have them.
+    pub reserved: usize,
 }
 
 #[derive(Debug, PartialEq)]
@@ -202,19 +208,33 @@ pub fn parse(bytes: &[u8], from: &str, local: bool) -> Result<Library, Problem> 
         return Err(Problem::TooLarge);
     }
     let mut seen = HashSet::new();
+    let mut reserved = 0;
     let total = raw.apps.len();
     let apps: Vec<App> = raw
         .apps
         .into_iter()
         .filter_map(|value| serde_json::from_value::<RawApp>(value).ok())
         .filter_map(|app| check(app, &raw.name, from, local))
+        .filter(|app| {
+            let fine = may_list(from, &app.id);
+            reserved += usize::from(!fine);
+            fine
+        })
         .filter(|app| seen.insert(app.id.clone()))
         .collect();
     Ok(Library {
-        skipped: total - apps.len(),
+        skipped: total - apps.len() - reserved,
+        reserved,
         name: raw.name,
         apps,
     })
+}
+
+/// Only the standard library lists BatchRouter's own apps, so that no other one
+/// can pass for them. A plain http address gets here only in tests, where the
+/// standard library is tried out before it is published.
+fn may_list(from: &str, id: &str) -> bool {
+    from == STANDARD_LIBRARY || from.starts_with("http://") || !id.starts_with("com.batchrouter.")
 }
 
 fn check(raw: RawApp, library: &str, from: &str, local: bool) -> Option<App> {
@@ -301,6 +321,7 @@ fn check(raw: RawApp, library: &str, from: &str, local: bool) -> Option<App> {
             .collect(),
         icon,
         library: library.to_owned(),
+        from: from.to_owned(),
     })
 }
 
@@ -350,12 +371,33 @@ pub fn web_address(url: &str, local: bool) -> bool {
             .filter(|rest| local && is_loopback(rest))
     });
     let Some(rest) = rest else { return false };
-    let host = rest.split(['/', '?']).next().unwrap_or("");
     url.len() <= MAX_URL
-        && host.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '[')
-        && !host.contains('@')
+        && plain_host(rest.split(['/', '?']).next().unwrap_or(""))
         && !url.contains(['#', '\\', '"', ' '])
         && !url.chars().any(hidden)
+}
+
+/// A host in plain ASCII with an optional port. Letters of other alphabets can
+/// look the same, so such a name has to be written in its `xn--` form.
+fn plain_host(host: &str) -> bool {
+    let (right, port) = if let Some(rest) = host.strip_prefix('[') {
+        let Some((address, port)) = rest.split_once(']') else {
+            return false;
+        };
+        (address.parse::<Ipv6Addr>().is_ok(), port)
+    } else {
+        let (name, port) = host.split_at(host.find(':').unwrap_or(host.len()));
+        let right = name.starts_with(|c: char| c.is_ascii_alphanumeric())
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b));
+        (right, port)
+    };
+    let port = port.is_empty()
+        || port.strip_prefix(':').is_some_and(|port| {
+            port.bytes().all(|b| b.is_ascii_digit()) && port.parse::<u16>().is_ok()
+        });
+    right && port
 }
 
 fn is_loopback(rest: &str) -> bool {
@@ -366,16 +408,20 @@ fn is_loopback(rest: &str) -> bool {
             .is_some_and(|port| !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// All apps of several libraries. When two offer the same id, the earlier
-/// library wins.
-pub fn join<'a>(libraries: impl IntoIterator<Item = &'a Library>) -> Vec<App> {
-    let mut seen = HashSet::new();
-    let mut apps: Vec<App> = libraries
-        .into_iter()
-        .flat_map(|library| &library.apps)
-        .filter(|app| seen.insert(app.id.clone()))
-        .cloned()
-        .collect();
+/// All apps of several libraries. When two offer the same id, the one that
+/// `wins` counts, or else the earlier one. `None` leaves an entry out.
+pub fn join<'a>(
+    libraries: impl IntoIterator<Item = &'a Library>,
+    wins: impl Fn(&App) -> Option<bool>,
+) -> Vec<App> {
+    let mut found: HashMap<&str, &App> = HashMap::new();
+    for app in libraries.into_iter().flat_map(|library| &library.apps) {
+        let Some(wins) = wins(app) else { continue };
+        if wins || !found.contains_key(app.id.as_str()) {
+            found.insert(&app.id, app);
+        }
+    }
+    let mut apps: Vec<App> = found.into_values().cloned().collect();
     apps.sort_by_cached_key(|app| (app.name.to_lowercase(), app.id.clone()));
     apps
 }

@@ -18,18 +18,18 @@ A library is an `index.json` file with icons next to it. Any web server with htt
 
 | Field | Meaning |
 | --- | --- |
-| `id` | Lowercase letters, digits and hyphens in parts split by dots, at most 100 characters. It matches the id inside the package and the name of the JSON file. |
+| `id` | Lowercase letters, digits and hyphens in parts split by dots, at most 100 characters. It matches the id inside the package and the name of the JSON file. StoreWiz leaves out ids that start with `com.batchrouter.` when another library than the standard one lists them. |
 | `name` | At most 60 characters. |
 | `summary` | One line, at most 90 characters. |
 | `description` | A few sentences, at most 1000 characters. |
 | `publisher` | At most 60 characters. |
-| `homepage`, `source` | https addresses. |
+| `homepage`, `source` | https addresses. In these and in `url`, the host is written in ASCII, with `xn--` names for other alphabets. |
 | `license` | An SPDX expression such as `MIT OR Apache-2.0`. |
 | `categories` | One or more of `files`, `system`, `developer`, `work`, `internet`, `media`, `games`, `other`. |
 | `version` | A semantic version such as `1.2.0`. |
 | `released` | A date such as `2026-01-31`. |
 | `packages` | 1 to 8 downloads. |
-| `icon` | Added by the build: `path` (under `icons/`), `sha256` and `size`. |
+| `icon` | Added by the build: `path` (under `icons/`), `sha256` and `size`. StoreWiz shows a PNG of at most 128 by 128 pixels and 64 KiB. |
 
 All text is plain text on one line. Control characters and characters that hide or reorder text are refused.
 

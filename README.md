@@ -53,7 +53,7 @@ A listing means that the file is the one that was reviewed. It is not a promise 
 
 ### Updates
 
-ExeWiz does not replace an installed unsigned copy with another one. For unsigned packages StoreWiz asks you, removes the old copy and installs the new one. If the new one fails, it puts the old one back. If that fails too, StoreWiz keeps the old version and says where the file is.
+ExeWiz does not replace an installed unsigned copy with another one. For unsigned packages StoreWiz asks you, removes the old copy and installs the new one. If the new one fails, it puts the old one back. If that fails too, StoreWiz keeps the old version, says where the file is and offers to put it back, also after a restart.
 
 StoreWiz updates the ExeWiz it set up. If yours came from a Linux package, StoreWiz tells you about a new version and leaves it alone. The same goes for StoreWiz itself, unless you installed it with ExeWiz.
 
@@ -61,11 +61,13 @@ StoreWiz updates the ExeWiz it set up. If yours came from a Linux package, Store
 
 A library is one `index.json` file on a web server. Open Libraries, paste the https address and choose Add. When two libraries list the same app, the one higher in the list counts. Add only libraries you trust, because their keeper chooses what you are offered.
 
+An installed app gets its updates only from the library it came from. If StoreWiz does not know that library, the standard library counts when it lists the app. Otherwise StoreWiz asks before it takes the app from another library. Only the standard library can list BatchRouter's own apps.
+
 To run your own library, see [the library format](docs/library-format.md). To get an app into the standard one, see [how to add an app](docs/add-an-app.md).
 
 ### Without a connection
 
-StoreWiz shows the last list it saved and says how old it is. Installed apps open as usual.
+StoreWiz shows the last list it saved and says how old it is. It does not install or update from a list older than 7 days. Installed apps open as usual.
 
 ### Keyboard
 

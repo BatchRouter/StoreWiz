@@ -80,6 +80,7 @@ impl Store {
                 });
             });
         self.dialogs(ui.ctx());
+        self.load_icons();
     }
 
     /// ExeWiz is on its way, or did not arrive.
@@ -208,6 +209,8 @@ impl Store {
             {
                 self.selected = self.selected.saturating_add_signed(step).min(rows - 1);
                 self.focus_row = true;
+                // egui would move on from that row to the next widget.
+                context.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
             }
         }
         // Typing anywhere starts a search.

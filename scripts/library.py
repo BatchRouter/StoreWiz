@@ -13,6 +13,7 @@ import argparse
 import datetime
 import hashlib
 import html
+import ipaddress
 import json
 import re
 import shutil
@@ -49,6 +50,7 @@ SEMVER = re.compile(
 ID_PART = re.compile(r"[a-z0-9][a-z0-9-]*")
 RESERVED = {"con", "prn", "aux", "nul", *(f"com{n}" for n in range(10)),
             *(f"lpt{n}" for n in range(10))}
+HOST = re.compile(r"(?:[A-Za-z0-9][A-Za-z0-9.-]*|\[(?P<ip>[0-9A-Fa-f:.]+)\])(?::(?P<port>[0-9]{1,5}))?")
 LICENSE_ID = r"(?:LicenseRef-)?[A-Za-z0-9][A-Za-z0-9.-]*\+?"
 LICENSE_WORD = re.compile(rf"\(|\)|AND\b|OR\b|WITH\b|{LICENSE_ID}|\S")
 
@@ -75,15 +77,20 @@ def plain(text):
 def https(url):
     if not isinstance(url, str) or len(url) > 2048 or not plain(url):
         return False
-    if any(c in url for c in ' \\"#'):
+    if not url.startswith("https://") or any(c in url for c in ' \\"#'):
+        return False
+    return plain_host(re.split("[/?]", url[8:])[0])
+
+
+def plain_host(host):
+    """The same rule as in src/library.rs: plain ASCII with an optional port."""
+    found = HOST.fullmatch(host)
+    if not found or int(found["port"] or 0) > 65535:
         return False
     try:
-        parts = urllib.parse.urlsplit(url)
-        parts.port  # Raises for a port that is not a number.
+        return found["ip"] is None or bool(ipaddress.IPv6Address(found["ip"]))
     except ValueError:
         return False
-    return (url.startswith("https://") and bool(parts.hostname)
-            and "@" not in parts.netloc and parts.netloc[0] not in "-.")
 
 
 def spdx(text):

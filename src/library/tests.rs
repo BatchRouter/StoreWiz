@@ -119,9 +119,28 @@ fn the_earlier_library_wins() {
         entry("org.example.a", "Other", "9.0.0"),
         entry("org.example.b", "Beta", "1.0.0"),
     ]);
-    let apps = join([&first, &second]);
-    let names: Vec<_> = apps.iter().map(|a| a.name.as_str()).collect();
-    assert_eq!(names, ["Beta", "Zed"]);
+    let names = |wins: fn(&App) -> Option<bool>| {
+        let apps = join([&first, &second], wins);
+        apps.into_iter().map(|app| app.name).collect::<Vec<_>>()
+    };
+    assert_eq!(names(|_| Some(false)), ["Beta", "Zed"]);
+    assert_eq!(names(|app| Some(app.name == "Other")), ["Beta", "Other"]);
+    assert_eq!(names(|app| (app.name == "Beta").then_some(false)), ["Beta"]);
+}
+
+#[test]
+fn only_the_standard_library_lists_the_wiz_apps() {
+    let apps = index(vec![
+        entry("com.batchrouter.zipwiz", "ZipWiz", "99.0.0"),
+        entry("com.batchrouterx.a", "A", "1.0.0"),
+        json!({}),
+    ]);
+    let other = parse(&apps, FROM, false).unwrap();
+    assert_eq!(other.apps.len(), 1);
+    assert_eq!((other.reserved, other.skipped), (1, 1));
+    let standard = parse(&apps, STANDARD_LIBRARY, false).unwrap();
+    assert_eq!(standard.apps.len(), 2);
+    assert_eq!((standard.reserved, standard.skipped), (0, 1));
 }
 
 #[test]
@@ -186,8 +205,26 @@ fn addresses() {
         "https:///x",
         "https://-o/x",
         "ftp://example.org",
+        // The first letter i is a Cyrillic one.
+        "https://g\u{456}thub.com/x",
+        "https://github.com%40evil.org/x",
+        "https://github.com;evil.org/x",
+        "https://example.org:/x",
+        "https://example.org:99999/x",
+        "https://example.org:8o/x",
+        "https://[::1/x",
+        "https://[github.com]/x",
+        "https://[::1]evil.org/x",
     ] {
         assert!(!web_address(bad, true), "{bad}");
+    }
+    for good in [
+        "https://example.org:8443/x",
+        "https://xn--gthub-n4a.com/x",
+        "https://[2001:db8::1]:8443/x",
+        "https://192.0.2.1/x",
+    ] {
+        assert!(web_address(good, false), "{good}");
     }
 }
 
@@ -199,6 +236,6 @@ fn the_app_reads_every_entry_of_this_repository() {
         .map(|file| serde_json::from_slice(&std::fs::read(file.unwrap().path()).unwrap()).unwrap())
         .collect();
     let count = apps.len();
-    let library = read(apps);
+    let library = parse(&index(apps), STANDARD_LIBRARY, false).unwrap();
     assert_eq!((library.apps.len(), library.skipped), (count, 0));
 }
