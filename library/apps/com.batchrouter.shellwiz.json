@@ -10,16 +10,16 @@
   "categories": [
     "system"
   ],
-  "version": "0.1.14",
+  "version": "0.1.16",
   "released": "2026-12-25",
   "packages": [
     {
       "targets": [
         "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.14/ShellWiz-Setup.ewz",
-      "size": 18271823,
-      "sha256": "78269c2e79157b7569f2d182b813c1396d19211764a0c0cb0b2872e7d509d089"
+      "url": "https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.16/ShellWiz-Setup.ewz",
+      "size": 18643134,
+      "sha256": "a2ebd5973b08ad9fc84d81e0623e22372fd45931644e7a8108ef4b384a5fae7d"
     }
   ]
 }
