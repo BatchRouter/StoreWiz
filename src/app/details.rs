@@ -1,6 +1,7 @@
 //! Everything about one app.
 
 use eframe::egui::{self, Rect, RichText, Sense, Ui, vec2};
+use wiz_base::size::size;
 use wiz_ui::{Button, Icon};
 
 use super::{Dialog, State, Store, parts};
@@ -106,7 +107,7 @@ impl Store {
             }
             fact(ui, "Released", &app.released);
             if let Some(package) = &package {
-                fact(ui, "Download size", &parts::size(package.size));
+                fact(ui, "Download size", &size(package.size));
             }
             fact(ui, "Computers", &app.computers());
             fact(ui, "License", &app.license);

@@ -4,7 +4,7 @@ name = "StoreWiz"
 id = "com.batchrouter.StoreWiz"
 publisher = "BatchRouter <hello@batchrouter.com>"
 publisher-url = "https://batchrouter.com"
-git-libraries = ["BatchRouter/CoreWiz", "BatchRouter/CopyWiz"]
+git-libraries = ["BatchRouter/CoreWiz", "BatchRouter/DesignWiz", "BatchRouter/CopyWiz"]
 summary = "Find, install and update apps packed as .ewz files"
 description = """
 StoreWiz lists the apps of a library and checks each download before
@@ -21,6 +21,10 @@ needs = ["curl"]
 id = "9702399E-F99A-4B0E-ADD1-D61C70982AE6"
 after-install = "--get-exewiz"
 after-install-text = "Getting ExeWiz, which installs the apps"
+
+[install]
+after = "--get-exewiz"
+after-failed = "StoreWiz tries to get ExeWiz again when you open it."
 
 [test]
 # install.sh also gets ExeWiz.

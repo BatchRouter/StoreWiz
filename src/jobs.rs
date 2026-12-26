@@ -109,9 +109,7 @@ pub fn read_library(cache: &Path, url: &str, local: bool) -> Fetched {
 fn store(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let folder = path.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
     std::fs::create_dir_all(folder)?;
-    let temporary = path.with_extension("new");
-    std::fs::write(&temporary, bytes)?;
-    std::fs::rename(temporary, path)
+    wiz_base::save::replace(path, bytes)
 }
 
 /// An icon from the cache, or else from its library.

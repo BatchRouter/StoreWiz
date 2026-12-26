@@ -208,15 +208,11 @@ fn typing_searches_and_the_keys_move_open_and_go_back() {
 }
 
 #[test]
-fn words_for_sizes_and_progress() {
-    assert_eq!(parts::size(500), "1 KB");
-    assert_eq!(parts::size(1_500_000), "1.5 MB");
-    assert_eq!(parts::size(76_436_728), "76 MB");
-    assert_eq!(parts::size(3_000_000_000), "3.0 GB");
+fn words_for_progress() {
     assert_eq!(parts::download(0, 0, 9.0).0, "Downloading.");
     assert_eq!(parts::download(25, 100_000_000, 0.1).0, "0% of 100 MB");
     let (text, part) = parts::download(40_000_000, 100_000_000, 10.0);
-    assert_eq!(text, "40% · 4.0 MB/s · 15 s left");
+    assert_eq!(text, "40% · 4 MB/s · 15 s left");
     assert_eq!(part, Some(0.4));
 }
 
