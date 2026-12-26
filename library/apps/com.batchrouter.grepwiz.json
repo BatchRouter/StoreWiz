@@ -1,0 +1,30 @@
+{
+  "id": "com.batchrouter.grepwiz",
+  "name": "GrepWiz",
+  "summary": "Search inside files and look at replacements before you make them.",
+  "description": "GrepWiz searches the text in your files and folders. You can replace what it finds, and it shows every change before it writes. It has a desktop window and the gwz command.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/GrepWiz/",
+  "source": "https://github.com/BatchRouter/GrepWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "developer"
+  ],
+  "version": "0.3.0",
+  "released": "2026-12-25",
+  "packages": [
+    {
+      "targets": [
+        "linux-arm64",
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "windows-arm64",
+        "windows-x64"
+      ],
+      "url": "https://github.com/BatchRouter/GrepWiz/releases/download/v0.3.0/GrepWiz-Setup.ewz",
+      "size": 143515765,
+      "sha256": "c5c6a99486a50f10d58fa3adb0c4ece700ef69f795acbb432eec2724c86751b9"
+    }
+  ]
+}

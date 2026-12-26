@@ -1,0 +1,25 @@
+{
+  "id": "com.batchrouter.shellwiz",
+  "name": "ShellWiz",
+  "summary": "Replace the Windows taskbar with one you can arrange yourself.",
+  "description": "ShellWiz is a taskbar with a launcher, a tray, settings for network and sound, and window arrangement. This is a preview for Windows 11.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/ShellWiz/",
+  "source": "https://github.com/BatchRouter/ShellWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "system"
+  ],
+  "version": "0.1.16",
+  "released": "2026-12-25",
+  "packages": [
+    {
+      "targets": [
+        "windows-x64"
+      ],
+      "url": "https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.16/ShellWiz-Setup.ewz",
+      "size": 18643134,
+      "sha256": "a2ebd5973b08ad9fc84d81e0623e22372fd45931644e7a8108ef4b384a5fae7d"
+    }
+  ]
+}

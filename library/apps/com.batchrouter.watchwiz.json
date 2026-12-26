@@ -1,0 +1,30 @@
+{
+  "id": "com.batchrouter.watchwiz",
+  "name": "WatchWiz",
+  "summary": "See files change live, or send the changes to a script.",
+  "description": "WatchWiz shows which files and folders are made, changed and removed while it happens. In a terminal it writes lines or JSON for scripts. It has a desktop window and the wwz command.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/WatchWiz/",
+  "source": "https://github.com/BatchRouter/WatchWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "developer"
+  ],
+  "version": "0.3.0",
+  "released": "2026-12-25",
+  "packages": [
+    {
+      "targets": [
+        "linux-arm64",
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "windows-arm64",
+        "windows-x64"
+      ],
+      "url": "https://github.com/BatchRouter/WatchWiz/releases/download/v0.3.0/WatchWiz-Setup.ewz",
+      "size": 143597246,
+      "sha256": "c1beb1958d9e950c81261003aa2a5eca0f3c03f06856263024c4001bdddd2768"
+    }
+  ]
+}

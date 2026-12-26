@@ -10,21 +10,21 @@
   "categories": [
     "files"
   ],
-  "version": "0.3.8",
-  "released": "2026-12-24",
+  "version": "0.3.12",
+  "released": "2026-12-25",
   "packages": [
     {
       "targets": [
-        "windows-x64",
-        "windows-arm64",
-        "linux-x64",
         "linux-arm64",
+        "linux-x64",
+        "macos-arm64",
         "macos-x64",
-        "macos-arm64"
+        "windows-arm64",
+        "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/ZipWiz/releases/download/v0.3.8/ZipWiz-Setup.ewz",
-      "size": 78782923,
-      "sha256": "6f09076887f1fe878ba6ccab65fa4fcdc1eeda67666c6c15948deffcbb2602e3"
+      "url": "https://github.com/BatchRouter/ZipWiz/releases/download/v0.3.12/ZipWiz-Setup.ewz",
+      "size": 80781406,
+      "sha256": "5c49990fa56d089a7546ed93960b2a7c72f6545cf5facae7183b26ae83c531ab"
     }
   ]
 }
