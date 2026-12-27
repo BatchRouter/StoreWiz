@@ -164,17 +164,11 @@ impl Store {
             ),
             Dialog::Remove(id) => (format!("Remove {}?", self.name(id)), "Remove", Icon::Trash),
         };
-        // Whether yes takes an installed copy away.
-        let removes = match &dialog {
-            Dialog::Install(_) => false,
-            Dialog::Switch(id) => self.unsigned(id),
-            Dialog::Update(_) | Dialog::Remove(_) => true,
-        };
         let mut question = wiz_ui::Dialog::new(&title, "")
             .yes(yes)
             .icon(icon)
             .width(400.0);
-        if removes {
+        if matches!(dialog, Dialog::Remove(_)) {
             question = question.danger();
         }
         let answer = question.show_with(context, |ui| {
