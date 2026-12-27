@@ -143,6 +143,9 @@ class Library(unittest.TestCase):
         self.write(entry(id="org.example.b", name="0 first", released="2026-03-04"),
                    name="org.example.b")
         out = self.root / "out"
+        out.mkdir()
+        page = "<main>\n<!-- library -->\n<!-- /library -->\n</main>\n"
+        (out / "index.html").write_text(page, encoding="utf-8")
         library.build(out, self.root)
         first = {p: p.read_bytes() for p in out.rglob("*") if p.is_file()}
         library.build(out, self.root)
@@ -157,6 +160,24 @@ class Library(unittest.TestCase):
         text = (out / "index.html").read_text(encoding="utf-8")
         self.assertIn("A &lt;b&gt;", text)
         self.assertNotIn("A <b>", text)
+        self.assertIn("Linux, on x64<", text)
+
+    def test_build_without_a_page_and_with_a_wrong_one(self):
+        self.write(entry())
+        library.build(self.root / "out", self.root)
+        self.assertFalse((self.root / "out/index.html").exists())
+        (self.root / "out/index.html").write_text("<main></main>", encoding="utf-8")
+        with self.assertRaises(library.Invalid):
+            library.build(self.root / "out", self.root)
+
+    def test_computers_in_words(self):
+        for targets, words in (
+                (library.TARGETS[:-1], "Windows, macOS and Linux, on x64 and ARM64"),
+                (["windows-x64", "windows-arm64"], "Windows, on x64 and ARM64"),
+                (["windows-x64", "linux-x64", "linux-arm64"],
+                 "Windows, on x64; Linux, on x64 and ARM64"),
+                (["any"], "Every computer")):
+            self.assertEqual(library.computers({"packages": [{"targets": targets}]}), words)
 
     def test_build_keeps_a_folder_it_did_not_make(self):
         self.write(entry())

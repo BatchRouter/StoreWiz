@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111821">
+  <meta name="color-scheme" content="dark">
+  <title>StoreWiz | Find, install and update apps</title>
+  <meta name="description" content="Find an app, install it with one click and keep it up to date. StoreWiz runs on Windows, macOS and Linux and checks every download first.">
+  <link rel="canonical" href="https://batchrouter.github.io/StoreWiz/">
+  <link rel="icon" href="assets/storewiz.svg" type="image/svg+xml">
+  <meta name="robots" content="max-image-preview:large">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="StoreWiz">
+  <meta property="og:title" content="StoreWiz | Find, install and update apps">
+  <meta property="og:description" content="Find an app, install it with one click and keep it up to date. StoreWiz runs on Windows, macOS and Linux and checks every download first.">
+  <meta property="og:url" content="https://batchrouter.github.io/StoreWiz/">
+  <meta property="og:image" content="https://batchrouter.github.io/StoreWiz/assets/social-card.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="StoreWiz with a list of apps to install.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="StoreWiz | Find, install and update apps">
+  <meta name="twitter:description" content="Find an app, install it with one click and keep it up to date.">
+  <meta name="twitter:image" content="https://batchrouter.github.io/StoreWiz/assets/social-card.png">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "StoreWiz",
+  "url": "https://batchrouter.github.io/StoreWiz/",
+  "image": "https://batchrouter.github.io/StoreWiz/assets/social-card.png",
+  "description": "Find an app, install it with one click and keep it up to date.",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "Windows, macOS, Linux",
+  "softwareVersion": "0.1.0",
+  "isAccessibleForFree": true,
+  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "publisher": {"@type": "Organization", "name": "BatchRouter", "url": "https://batchrouter.com"}
+}
+  </script>
+  <link rel="stylesheet" href="assets/product.css">
+  <link rel="stylesheet" href="assets/library.css">
+  <script defer src="assets/library.js"></script>
+  <!-- wiz:assets -->
+  <!-- /wiz:assets -->
+</head>
+<body>
+<!-- wiz:header -->
+<!-- /wiz:header -->
+<main id="main" tabindex="-1">
+  <section class="hero" aria-labelledby="page-title">
+    <div class="frame hero-grid">
+      <div class="hero-copy">
+        <h1 id="page-title">Get apps and keep them new</h1>
+        <p>Pick an app and choose Install. StoreWiz checks the download, puts the app in your menu and tells you when there is a newer version.</p>
+        <div class="ewz-panel">
+          <a class="button button-primary ewz-download" href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/StoreWiz-Setup.ewz"><span>Download universal installer</span><span class="ewz-extension">.ewz</span></a>
+          <p class="ewz-platforms">Windows, macOS and Linux, on x64 and ARM64</p>
+          <p>Open the file with <a href="https://batchrouter.github.io/ExeWiz/">ExeWiz</a>.</p>
+          <p><a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/SHA256SUMS">Installer SHA-256 checksums</a></p>
+          <p>Version 0.1.0</p>
+        </div>
+        <div class="actions">
+          <a href="#install">Native installers</a>
+          <a href="#library">See the apps</a>
+        </div>
+      </div>
+      <figure class="app-preview">
+        <a href="assets/store.png" aria-label="View the full StoreWiz screenshot">
+          <img src="assets/store.png" width="960" height="660" alt="StoreWiz with a list of apps and a button to install or update each one" fetchpriority="high">
+        </a>
+        <figcaption>The list of apps in StoreWiz. <a href="assets/store.png">View full size</a></figcaption>
+      </figure>
+    </div>
+  </section>
+  <div class="frame">
+    <section class="section" id="library" aria-labelledby="library-title">
+      <h2 id="library-title">Apps in the library</h2>
+      <p>A listing means the file is the one that was reviewed. It is not a promise that the program is safe. StoreWiz also installs and updates <a href="https://batchrouter.github.io/ExeWiz/">ExeWiz</a>, which it needs to open the apps.</p>
+      <label class="library-search" hidden>Search apps <input type="search"></label>
+      <!-- library -->
+      <!-- /library -->
+      <p class="library-none" role="status" hidden>Nothing matches.</p>
+      <p><a href="library/index.json">The list as a file</a> · <a href="https://github.com/BatchRouter/StoreWiz/blob/main/docs/add-an-app.md">Add an app</a></p>
+    </section>
+    <section class="section" id="install" aria-labelledby="install-title">
+      <h2 id="install-title">Install StoreWiz</h2>
+      <p>The commands install StoreWiz for your account only and compare the download with the SHA-256 list of the release. They need no administrator rights.</p>
+      <h3>Windows, in PowerShell</h3>
+      <pre data-wiz-copy tabindex="0"><code>irm https://github.com/BatchRouter/StoreWiz/releases/latest/download/install.ps1 | iex</code></pre>
+      <h3>macOS and Linux, in a terminal</h3>
+      <pre data-wiz-copy tabindex="0"><code>curl -fsSL https://github.com/BatchRouter/StoreWiz/releases/latest/download/install.sh | sh</code></pre>
+      <p>StoreWiz is then in your Start menu or app menu.</p>
+      <h3>Installers and portable files</h3>
+      <ul class="next-grid">
+        <li class="feature-card"><strong>Windows</strong><p>x64: <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-windows-x64-setup.exe">Setup</a> or <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-windows-x64.zip">ZIP</a></p><p>ARM64: <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-windows-arm64-setup.exe">Setup</a> or <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-windows-arm64.zip">ZIP</a></p></li>
+        <li class="feature-card"><strong>macOS 11 or later</strong><p><a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-macos-universal.dmg">Disk image</a> or <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-macos-universal.pkg">package</a> for Apple silicon and Intel</p></li>
+        <li class="feature-card"><strong>Linux</strong><p>x64: <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-x64.deb">DEB</a>, <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-x64.rpm">RPM</a> or <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-x64.AppImage">AppImage</a></p><p>ARM64: <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-arm64.deb">DEB</a>, <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-arm64.rpm">RPM</a> or <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-arm64.AppImage">AppImage</a></p></li>
+      </ul>
+      <p>The files are not signed by Microsoft or Apple, so Windows and macOS may warn when you open them.</p>
+    </section>
+    <section class="section" aria-labelledby="related-title">
+      <h2 id="related-title">Goes well with</h2>
+      <ul class="next-grid">
+        <li class="feature-card"><a href="https://batchrouter.github.io/StartWiz/">StartWiz</a><p>Choose several Wiz tools and install them in one go.</p></li>
+        <li class="feature-card"><a href="https://batchrouter.github.io/ExeWiz/">ExeWiz</a><p>Run, install and build apps packed in one .ewz file.</p></li>
+      </ul>
+    </section>
+  </div>
+</main>
+<!-- wiz:footer -->
+<!-- /wiz:footer -->
+</body>
+</html>
