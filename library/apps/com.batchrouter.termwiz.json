@@ -11,8 +11,8 @@
     "developer",
     "system"
   ],
-  "version": "0.1.0",
-  "released": "2026-12-26",
+  "version": "0.1.1",
+  "released": "2026-12-27",
   "packages": [
     {
       "targets": [
@@ -21,9 +21,9 @@
         "macos-x64",
         "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/TermWiz/releases/download/v0.1.0/TermWiz-Setup.ewz",
-      "size": 30203314,
-      "sha256": "7bbebd52a01e21720e13ddf41f5861c25d57bec8d45b22694b98d8776f3899a7"
+      "url": "https://github.com/BatchRouter/TermWiz/releases/download/v0.1.1/TermWiz-Setup.ewz",
+      "size": 30452225,
+      "sha256": "0f7354d0a5f7d71ff2fcc55051b3495e50c38b54b606b52c5521f3e311522264"
     }
   ]
 }
