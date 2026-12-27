@@ -51,7 +51,7 @@ fn window() {
         persist_window: false,
         ..Default::default()
     };
-    let result = eframe::run_native(
+    let result = wiz_ui::start::run(
         NAME,
         options,
         Box::new(|creation| {
@@ -67,6 +67,6 @@ fn window() {
         }),
     );
     if let Err(error) = result {
-        fail(&format!("Could not start {NAME} ({error})."));
+        fail(&error);
     }
 }

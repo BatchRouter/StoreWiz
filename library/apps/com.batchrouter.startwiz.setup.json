@@ -10,21 +10,21 @@
   "categories": [
     "system"
   ],
-  "version": "0.2.16",
-  "released": "2026-12-23",
+  "version": "0.2.17",
+  "released": "2026-12-26",
   "packages": [
     {
       "targets": [
-        "windows-x64",
-        "windows-arm64",
-        "linux-x64",
         "linux-arm64",
+        "linux-x64",
+        "macos-arm64",
         "macos-x64",
-        "macos-arm64"
+        "windows-arm64",
+        "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/StartWiz/releases/download/v0.2.16/StartWiz-Setup.ewz",
-      "size": 25453785,
-      "sha256": "204485f77275c9021945b855d20d1256b66ba53296f6d805e962f51fcb8c0aea"
+      "url": "https://github.com/BatchRouter/StartWiz/releases/download/v0.2.17/StartWiz-Setup.ewz",
+      "size": 29665333,
+      "sha256": "ba50fe6c691ac8b9c98848b37310eb535b724052639681f801f431501838fc7c"
     }
   ]
 }

@@ -105,9 +105,9 @@ python3 -B scripts/library.py check
 
 To see changes in the window while you write them, use [live mode](https://github.com/BatchRouter/CoreWiz/blob/dev/AI/instructions/live.md) from CoreWiz.
 
-## The Wiz family
+## Goes well with
 
-The standard library lists the tools of the Wiz family. [StartWiz](https://batchrouter.github.io/StartWiz/) shows them all and installs several in one go. [ExeWiz](https://github.com/BatchRouter/ExeWiz) makes and runs the `.ewz` packages. The window's design comes from [CoreWiz](https://batchrouter.github.io/CoreWiz/). [BatchRouter](https://batchrouter.com) makes them.
+[StartWiz](https://batchrouter.github.io/StartWiz/) shows the Wiz tools and installs several in one go. [ExeWiz](https://batchrouter.github.io/ExeWiz/) makes and runs the `.ewz` packages. The library leaves ExeWiz and [CoreWiz](https://batchrouter.github.io/CoreWiz/) out: StoreWiz gets and updates ExeWiz itself, and CoreWiz is code for developers. The window's design comes from [DesignWiz](https://batchrouter.github.io/DesignWiz/). [BatchRouter](https://batchrouter.com) makes them.
 
 ## License
 

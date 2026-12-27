@@ -4,7 +4,7 @@
   "summary": "See which programs use your processor, memory and disk.",
   "description": "TaskWiz lists the running programs with what they use, and can end one that hangs. It has a desktop window and the twz command.",
   "publisher": "BatchRouter",
-  "homepage": "https://github.com/BatchRouter/TaskWiz",
+  "homepage": "https://batchrouter.github.io/TaskWiz/",
   "source": "https://github.com/BatchRouter/TaskWiz",
   "license": "Apache-2.0",
   "categories": [

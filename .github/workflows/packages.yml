@@ -41,9 +41,9 @@ jobs:
       - name: Check out the packaging scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: BatchRouter/CoreWiz
-          ref: f5752e763c6201762e8d76e9b262f7ef711711a6
-          path: corewiz
+          repository: BatchRouter/ExeWiz
+          ref: 6879a350fb479b257d3590f752d5be5f7c866258
+          path: exewiz
           persist-credentials: false
 
       - name: Check the product names
@@ -75,7 +75,7 @@ jobs:
           PRODUCTS: ${{ inputs.products }}
         run: |
           read -r -a products <<<"$PRODUCTS"
-          python3 -IB corewiz/scripts/ewz/package_apps.py --ewiz "$RUNNER_TEMP/exewiz/ewiz" --output dist "${products[@]}"
+          python3 -IB exewiz/scripts/ewz/package_apps.py --ewiz "$RUNNER_TEMP/exewiz/ewiz" --output dist "${products[@]}"
           (cd dist && sha256sum -- *.ewz > SHA256SUMS)
 
       - name: Print the library entries
