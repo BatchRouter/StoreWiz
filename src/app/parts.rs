@@ -32,24 +32,6 @@ pub fn one_line(ui: &mut Ui, text: RichText) {
     ui.add(egui::Label::new(text).truncate());
 }
 
-/// A sentence about something that went wrong.
-pub fn warning(ui: &mut Ui, text: &str) {
-    sentence(ui, egui::Label::new(text).wrap());
-}
-
-/// The same on one line, for a row of the list.
-pub fn short_warning(ui: &mut Ui, text: &str) {
-    sentence(ui, egui::Label::new(text).truncate());
-}
-
-fn sentence(ui: &mut Ui, label: egui::Label) {
-    let palette = wiz_ui::palette(ui.ctx());
-    ui.horizontal(|ui| {
-        icons::show(ui, Icon::Warning, 14.0, palette.accent);
-        ui.add(label);
-    });
-}
-
 /// The app's icon, or a plain sign while there is none.
 pub fn icon(ui: &Ui, rect: Rect, texture: Option<&TextureHandle>) {
     if let Some(texture) = texture {
