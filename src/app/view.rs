@@ -1,7 +1,7 @@
 //! The frame of the window: header, pages on the left, and the keyboard.
 
 use eframe::egui::{self, Event, Frame, Id, Key, Margin, Modifiers, Ui, vec2};
-use wiz_ui::{Button, Header, Icon, motion};
+use wiz_ui::{Button, Empty, Header, Icon, Notice, motion};
 
 use super::{Engine, Page, Store, parts};
 use crate::jobs::Stage;
@@ -49,7 +49,7 @@ impl Store {
             egui::Panel::bottom("storewiz-closing")
                 .frame(frame(palette.bg, 10))
                 .show_inside(ui, |ui| {
-                    ui.label("StoreWiz closes by itself when this step is done.");
+                    Notice::info("StoreWiz closes by itself when this step is done.").show(ui);
                 });
         }
         if self.engine == Engine::Missing {
@@ -90,50 +90,34 @@ impl Store {
             .get(setup::ID)
             .map(|(_, control)| (parts::progress(control, None).0, control.stage()));
         let problem = self.errors.get(setup::ID).cloned();
-        parts::centered(ui, 360.0, |ui| {
-            let title = if running.is_some() {
-                "Setting up ExeWiz"
-            } else {
-                "ExeWiz is needed"
-            };
-            parts::heading(ui, title);
-            ui.add_space(4.0);
-            ui.label(parts::muted(
-                ui,
-                "StoreWiz installs and opens apps with ExeWiz.",
-            ));
-            ui.add_space(12.0);
-            if let Some((words, stage)) = running {
-                ui.spinner();
-                ui.add_space(8.0);
-                ui.label(words);
-                ui.add_space(12.0);
-                if stage == Stage::Downloading
-                    && ui.add(Button::secondary(Icon::Close, "Cancel")).clicked()
-                {
-                    self.cancel(setup::ID);
-                }
-                return;
+        let text = "StoreWiz installs and opens apps with ExeWiz.";
+        if let Some((words, stage)) = running {
+            let text = format!("{text}\n{words}");
+            let mut empty = Empty::new(Icon::Extract, "Setting up ExeWiz", &text).loading();
+            if stage == Stage::Downloading {
+                empty = empty.button("Cancel");
             }
-            if let Some(problem) = problem {
-                ui.add(egui::Label::new(problem).wrap());
-                ui.add_space(12.0);
+            if empty.show(ui).is_some_and(|button| button.clicked()) {
+                self.cancel(setup::ID);
             }
-            // One under the other, so that both sit in the middle.
-            if ui
-                .add(Button::primary(Icon::Extract, "Set up ExeWiz"))
-                .clicked()
-            {
-                self.get_engine();
-            }
-            ui.add_space(4.0);
-            if ui
-                .add(Button::secondary(Icon::Open, "Download page"))
-                .clicked()
-            {
-                ui.ctx().open_url(egui::OpenUrl::new_tab(setup::PAGE));
-            }
-        });
+            // With animations off nothing else draws again, and the words would stand still.
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(100));
+            return;
+        }
+        if let Some(problem) = problem {
+            Notice::warning(&problem).show(ui);
+        }
+        let empty = Empty::new(Icon::Extract, "ExeWiz is needed", text)
+            .button("Download page")
+            .main_button("Set up ExeWiz");
+        let (set_up, page) = empty.show_buttons(ui);
+        if set_up.is_some_and(|button| button.clicked()) {
+            self.get_engine();
+        }
+        if page.is_some_and(|button| button.clicked()) {
+            ui.ctx().open_url(egui::OpenUrl::new_tab(setup::PAGE));
+        }
     }
 
     fn pages(&mut self, ui: &mut Ui) {

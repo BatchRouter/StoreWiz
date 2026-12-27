@@ -2,7 +2,7 @@
 
 use eframe::egui::{self, Rect, RichText, Sense, Ui, vec2};
 use wiz_base::size::size;
-use wiz_ui::{Button, Icon};
+use wiz_ui::{Button, Icon, Notice};
 
 use super::{Dialog, State, Store, parts};
 
@@ -70,7 +70,7 @@ impl Store {
             }
         }
         if let Some(error) = self.errors.get(id) {
-            parts::warning(ui, error);
+            Notice::warning(error).show(ui);
         }
         let installed = self.installed.get(id).map(|a| a.info.version.clone());
         let Some(app) = app else {
@@ -83,19 +83,15 @@ impl Store {
         };
         let package = app.package(&self.target).cloned();
         if package.is_none() {
-            parts::warning(
-                ui,
-                &format!(
-                    "There is no build for this computer. It is for {}.",
-                    app.computers()
-                ),
+            let text = format!(
+                "There is no build for this computer. It is for {}.",
+                app.computers()
             );
+            Notice::warning(&text).show(ui);
         }
         if self.old(&app) {
-            parts::warning(
-                ui,
-                "This list is more than 7 days old, so nothing is installed from it. Press Refresh.",
-            );
+            let text = "This list is more than 7 days old, so nothing is installed from it. Press Refresh.";
+            Notice::warning(text).show(ui);
         }
         ui.add_space(12.0);
         ui.add(egui::Label::new(&app.description).wrap());
