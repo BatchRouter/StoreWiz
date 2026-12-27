@@ -4,7 +4,7 @@ use eframe::egui::{
     self, Align, CornerRadius, Key, Layout, Rect, Sense, Stroke, StrokeKind, Ui, UiBuilder,
     WidgetInfo, WidgetType, pos2, text::CCursor, text::CCursorRange, vec2,
 };
-use wiz_ui::{Button, Empty, Icon, Notice, SearchField};
+use wiz_ui::{Button, Empty, Icon, Notice, NoticeAnswer, SearchField};
 
 use super::view::search_id;
 use super::{Page, State, Store, parts};
@@ -150,30 +150,25 @@ impl Store {
             } else {
                 &kept.info.name
             };
-            parts::warning(
-                ui,
-                &format!(
-                    "{name} is missing because an update did not finish. StoreWiz kept version {}.",
-                    kept.info.version
-                ),
+            let text = format!(
+                "{name} is missing because an update did not finish. StoreWiz kept version {}.",
+                kept.info.version
             );
-            ui.horizontal(|ui| {
-                if ui
-                    .add(Button::secondary(Icon::Recovery, "Put it back"))
-                    .clicked()
-                {
+            let notice = Notice::warning(&text)
+                .action("Put it back")
+                .second_action("Delete the old version");
+            match notice.show(ui) {
+                Some(NoticeAnswer::Action) => {
                     self.start_task(&id, Action::Restore(kept.path.clone()));
                 }
-                if ui
-                    .add(Button::quiet(Icon::Trash, "Delete the old version"))
-                    .clicked()
-                {
+                Some(NoticeAnswer::Second) => {
                     let _ = std::fs::remove_file(&kept.path);
                     self.kept.retain(|other| other.path != kept.path);
                 }
-            });
+                _ => {}
+            }
             if let Some(error) = self.errors.get(&id) {
-                parts::warning(ui, error);
+                Notice::warning(error).compact().show(ui);
             }
         }
     }
@@ -280,7 +275,7 @@ impl Store {
                 parts::bar(ui, bar, part);
             }
         } else if let Some(error) = self.errors.get(id) {
-            parts::short_warning(&mut words, error);
+            Notice::warning(error).compact().one_line().show(&mut words);
         } else {
             let line = self.line(id);
             parts::one_line(&mut words, parts::muted(ui, &line));
