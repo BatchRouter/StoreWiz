@@ -107,7 +107,7 @@ To see changes in the window while you write them, use [live mode](https://githu
 
 ## The Wiz family
 
-The standard library lists the tools of the Wiz family. [StartWiz](https://batchrouter.github.io/StartWiz/) shows them all and installs several in one go. [ExeWiz](https://github.com/BatchRouter/ExeWiz) makes and runs the `.ewz` packages. The window's design comes from [CoreWiz](https://batchrouter.github.io/CoreWiz/). [BatchRouter](https://batchrouter.com) makes them.
+The standard library lists the tools of the Wiz family. [StartWiz](https://batchrouter.github.io/StartWiz/) shows them all and installs several in one go. [ExeWiz](https://github.com/BatchRouter/ExeWiz) makes and runs the `.ewz` packages. The window's design comes from [DesignWiz](https://batchrouter.github.io/DesignWiz/). [BatchRouter](https://batchrouter.com) makes them.
 
 ## License
 
