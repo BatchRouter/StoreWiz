@@ -244,7 +244,9 @@ def load(root=ROOT):
 
 
 def build(out, root=ROOT):
-    """Writes OUT/index.html and OUT/library. The same input gives the same bytes."""
+    """Writes OUT/library and the list in OUT/index.html, when that page is there.
+
+    The same input gives the same bytes."""
     found = load(root)
     target = out / "library"
     if target.exists():
@@ -265,83 +267,53 @@ def build(out, root=ROOT):
     if len(data) > MAX_INDEX:
         raise Invalid(["index.json is larger than the app reads"])
     (target / "index.json").write_bytes(data)
-    (out / "index.html").write_bytes(page(index).encode())
-    shutil.copyfile(ROOT / "assets" / "storewiz.svg", out / "storewiz.svg")
+    page = out / "index.html"
+    if page.is_file():
+        page.write_bytes(fill(page.read_bytes().decode("utf-8"), index).encode())
 
 
-STYLE = """
-:root{color-scheme:light dark;--bg:#f5f7f9;--card:#fff;--line:#dde3ea;--text:#17202b;--muted:#576478;--link:#0b6b53}
-@media (prefers-color-scheme:dark){:root{--bg:#11151c;--card:#1e242f;--line:#2d3643;--text:#ebeff4;--muted:#9aa6b9;--link:#6fe2bd}}
-*{box-sizing:border-box}
-body{margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--text)}
-main{max-width:46rem;margin:0 auto;padding:2rem 1rem 3rem}
-h1{margin:0 0 .25rem;font-size:1.75rem}
-h2{margin:0;font-size:1.1rem}
-main>h2{margin:1.5rem 0 .25rem;font-size:1.25rem}
-p{margin:.25rem 0}
-a{color:var(--link)}
-.muted{color:var(--muted);font-size:.9rem}
-input{width:100%;margin:1.25rem 0 1rem;padding:.6rem .75rem;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px}
-ul{list-style:none;margin:0;padding:0;display:grid;gap:.75rem}
-li{display:flex;gap:1rem;padding:1rem;background:var(--card);border:1px solid var(--line);border-radius:12px}
-li[hidden]{display:none}
-li img{width:48px;height:48px;flex:none}
-li div{min-width:0;overflow-wrap:anywhere}
-"""
-
-SCRIPT = """
-const box = document.querySelector("input");
-const rows = [...document.querySelectorAll("li")];
-const none = document.querySelector("#none");
-box.hidden = false;
-box.addEventListener("input", () => {
-  const words = box.value.toLowerCase().split(/\\s+/);
-  for (const row of rows) {
-    row.hidden = !words.every((word) => row.textContent.toLowerCase().includes(word));
-  }
-  none.hidden = rows.some((row) => !row.hidden);
-});
-"""
+SYSTEMS = {"windows": "Windows", "macos": "macOS", "linux": "Linux"}
+CHIPS = {"x64": "x64", "arm64": "ARM64"}
 
 
-def source_hash(text):
-    import base64
-    return "'sha256-" + base64.b64encode(hashlib.sha256(text.encode()).digest()).decode() + "'"
+def computers(app):
+    """The computers an app runs on, in words: `Windows and Linux, on x64 and ARM64`."""
+    targets = {target for package in app["packages"] for target in package["targets"]}
+    if "any" in targets:
+        return "Every computer"
+    groups = {}
+    for system, name in SYSTEMS.items():
+        chips = " and ".join(text for chip, text in CHIPS.items() if f"{system}-{chip}" in targets)
+        if chips:
+            groups.setdefault(chips, []).append(name)
+    return "; ".join(
+        f"{' and '.join(filter(None, (', '.join(names[:-1]), names[-1])))}, on {chips}"
+        for chips, names in groups.items())
 
 
-def page(index):
+def app_list(index):
     escape = html.escape
     rows = []
     for app in index["apps"]:
-        computers = ", ".join(t for p in app["packages"] for t in p["targets"])
         rows.append(
-            f'<li><img src="library/{escape(app["icon"]["path"])}" alt="" width="48" height="48">'
-            f'<div><h2>{escape(app["name"])}</h2><p>{escape(app["summary"])}</p>'
-            f'<p class="muted">{escape(app["version"])} · {escape(app["publisher"])} · '
-            f'{escape(app["license"])} · {escape(computers)}</p>'
-            f'<p class="muted"><a href="{escape(app["homepage"])}">Web page</a> · '
+            f'<li class="feature-card"><img src="library/{escape(app["icon"]["path"])}" alt="" '
+            f'width="48" height="48" loading="lazy"><div><h3>{escape(app["name"])}</h3>'
+            f'<p>{escape(app["summary"])}</p>'
+            f'<p class="library-facts">Version {escape(app["version"])} from '
+            f'{escape(app["publisher"])}, {escape(app["license"])}<br>{escape(computers(app))}</p>'
+            f'<p class="library-facts"><a href="{escape(app["homepage"])}">Web page</a> · '
             f'<a href="{escape(app["source"])}">Source code</a></p></div></li>')
-    policy = (f"default-src 'none'; img-src 'self'; style-src {source_hash(STYLE)}; "
-              f"script-src {source_hash(SCRIPT)}; base-uri 'none'; form-action 'none'")
-    return (
-        '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
-        f'<meta http-equiv="Content-Security-Policy" content="{policy}">\n'
-        '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
-        '<meta name="referrer" content="no-referrer">\n'
-        '<title>StoreWiz</title>\n<link rel="icon" href="storewiz.svg">\n'
-        f'<style>{STYLE}</style>\n</head>\n<body>\n<main>\n'
-        '<img src="storewiz.svg" alt="" width="64" height="64">\n<h1>StoreWiz</h1>\n'
-        '<p>Find an app, install it with one click and keep it up to date, on Windows, macOS and '
-        f'Linux. <a href="{REPOSITORY}#install">Get StoreWiz</a>.</p>\n'
-        '<h2>In the library</h2>\n'
-        '<p class="muted">A listing means the file is the one that was reviewed. It is not a '
-        'promise that the program is safe.</p>\n'
-        '<input type="search" placeholder="Search apps" aria-label="Search apps" hidden>\n'
-        f'<ul>\n{chr(10).join(rows)}\n</ul>\n'
-        '<p id="none" hidden>Nothing matches.</p>\n'
-        f'<p class="muted">Updated {escape(index["updated"])}. '
-        f'<a href="library/index.json">index.json</a> · <a href="{REPOSITORY}">Add an app</a></p>\n'
-        f'</main>\n<script>{SCRIPT}</script>\n</body>\n</html>\n')
+    return ('<ul class="library">\n' + "\n".join(rows) + "\n</ul>\n"
+            f'<p class="library-facts">Updated {escape(index["updated"])}.</p>')
+
+
+def fill(page, index):
+    """Put the list between the library markers of a web page."""
+    start, end = "<!-- library -->", "<!-- /library -->"
+    if page.count(start) != 1 or page.count(end) != 1:
+        raise Invalid(["index.html needs one <!-- library --> and one <!-- /library -->"])
+    before, rest = page.split(start)
+    return f"{before}{start}\n{app_list(index)}\n{end}{rest.split(end)[1]}"
 
 
 class OnlyHttps(urllib.request.HTTPRedirectHandler):

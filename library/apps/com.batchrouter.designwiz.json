@@ -1,0 +1,25 @@
+{
+  "id": "com.batchrouter.designwiz",
+  "name": "DesignWiz",
+  "summary": "Icons, colours and controls for your own Wiz-style pages.",
+  "description": "DesignWiz opens in your browser. It shows the Wiz icons, colour palettes and form controls, and works without an internet connection.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/DesignWiz/",
+  "source": "https://github.com/BatchRouter/DesignWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "developer"
+  ],
+  "version": "0.7.0",
+  "released": "2026-12-25",
+  "packages": [
+    {
+      "targets": [
+        "any"
+      ],
+      "url": "https://github.com/BatchRouter/DesignWiz/releases/download/v0.7.0/DesignWiz-Setup.ewz",
+      "size": 199304,
+      "sha256": "f82e7db5f2bd6227fc978fb878a1e34c68b60f2ec70fcec839bc6f34db7ab0d4"
+    }
+  ]
+}
