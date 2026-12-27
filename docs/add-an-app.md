@@ -10,6 +10,8 @@ Sign the package if you can. ExeWiz does not replace an installed unsigned copy,
 
 Attach the file to a release on GitHub, or put it at another https address. Never change a file after you publish it. A new build needs a new version and a new address.
 
+With a GitHub release, the library can follow your new versions. For that, the release's tag is the version, such as `v1.2.0` or `1.2.0`, and it is the same version as inside the package.
+
 ## 3. Write the entry
 
 Fork this repository, branch from `dev` and add two files:
@@ -28,17 +30,36 @@ Fork this repository, branch from `dev` and add two files:
   "source": "https://github.com/example/notes",
   "license": "MIT",
   "categories": ["work"],
+  "github": {
+    "repository": "example/notes",
+    "files": ["Notes-Setup.ewz"]
+  }
+}
+```
+
+Then let the script add the version, the date and the packages. It downloads your files, so run it on Linux x64, or name your own ExeWiz with `--ewiz PATH`:
+
+```sh
+python3 scripts/follow.py update org.example.notes
+```
+
+If a file's name has the version in it, write `{version}` there, such as `Notes-{version}.ewz`. Add `"prereleases": true` if the library should also take your prereleases.
+
+### Without GitHub
+
+Leave `github` out and write the three fields yourself. The library does not look for new versions then, so each one needs a pull request.
+
+```json
   "version": "1.0.0",
   "released": "2026-01-31",
   "packages": [
     {
       "targets": ["windows-x64", "linux-x64"],
-      "url": "https://github.com/example/notes/releases/download/v1.0.0/Notes-Setup.ewz",
+      "url": "https://example.org/notes/1.0.0/Notes-Setup.ewz",
       "size": 1234567,
       "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
     }
   ]
-}
 ```
 
 `size` is in bytes. `sha256sum Notes-Setup.ewz` prints the hash on Linux.
@@ -56,7 +77,18 @@ The first command reads the entries. The second downloads your package and compa
 
 ## 5. Open a pull request
 
-Target `dev`. The checks run the same two commands. An entry appears in the library after it has moved to `main` and a maintainer has published the pages.
+Target `dev`. The checks run the same two commands. An entry appears in the library within a few hours after it has moved to `main`.
+
+## New versions
+
+Every hour the library compares the newest GitHub release of each entry that has `github` with the published list.
+
+* BatchRouter's own apps are published by themselves. Their entries in this repository can be older than the published list.
+* For every other publisher, the new version waits. The library makes a branch and opens an issue with a link to the pull request. The version is published after a person has merged it and it has moved to `main`. Closing the issue skips the version.
+
+A version is not taken when GitHub has no SHA-256 for the file, when the id or version inside the package is another one, when it is older than the listed one, or when a listed file was changed without a new version. The library then keeps the version it has and opens an issue once. The other apps go on.
+
+To take back a version of a BatchRouter app, remove `github` from its entry and write the older version there.
 
 ## What reviewers look at
 

@@ -1,7 +1,7 @@
 //! The page where libraries are added and removed.
 
-use eframe::egui::{self, Frame, Key, Margin, Ui, WidgetInfo, WidgetType};
-use wiz_ui::{Button, Icon};
+use eframe::egui::{self, Key, Ui, WidgetInfo, WidgetType};
+use wiz_ui::{Button, Icon, Notice, card};
 
 use super::{Store, parts};
 use crate::settings::STANDARD_LIBRARY;
@@ -26,7 +26,8 @@ impl Store {
                 ui.add_space(8.0);
                 let mut remove = None;
                 for url in &self.addresses {
-                    if self.library_card(ui, url) {
+                    // Two cards can carry the same note.
+                    if ui.push_id(url, |ui| self.library_card(ui, url)).inner {
                         remove = Some(url.clone());
                     }
                     ui.add_space(4.0);
@@ -58,14 +59,13 @@ impl Store {
                     }
                 });
                 if let Some(problem) = &self.address_problem {
-                    parts::warning(ui, problem);
+                    Notice::warning(problem).show(ui);
                 }
             });
     }
 
     /// Returns whether Remove was pressed.
     fn library_card(&self, ui: &mut Ui, url: &str) -> bool {
-        let palette = wiz_ui::palette(ui.ctx());
         let fetched = self.fetched.get(url);
         let library = fetched.and_then(|f| f.library.as_ref());
         let name = library.map_or("Library", |l| l.name.as_str());
@@ -87,30 +87,23 @@ impl Store {
         } else {
             "Nothing read yet.".to_owned()
         };
-        Frame::new()
-            .fill(palette.surface)
-            .corner_radius(8)
-            .inner_margin(Margin::same(12))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                let mut remove = false;
-                ui.horizontal(|ui| {
-                    ui.label(parts::strong(ui, name));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let response = ui.add(Button::quiet(Icon::Trash, "Remove"));
-                        let spoken = format!("Remove the library {url}");
-                        response
-                            .widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &spoken));
-                        remove = response.clicked();
-                    });
+        card(ui, None, |ui| {
+            let mut remove = false;
+            ui.horizontal(|ui| {
+                ui.label(parts::strong(ui, name));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let response = ui.add(Button::quiet(Icon::Trash, "Remove"));
+                    let spoken = format!("Remove the library {url}");
+                    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &spoken));
+                    remove = response.clicked();
                 });
-                ui.add(egui::Label::new(parts::muted(ui, url)).wrap());
-                ui.add(egui::Label::new(parts::muted(ui, &status)).wrap());
-                if let Some(note) = fetched.and_then(|f| f.note.as_ref()) {
-                    parts::warning(ui, note);
-                }
-                remove
-            })
-            .inner
+            });
+            ui.add(egui::Label::new(parts::muted(ui, url)).wrap());
+            ui.add(egui::Label::new(parts::muted(ui, &status)).wrap());
+            if let Some(note) = fetched.and_then(|f| f.note.as_ref()) {
+                Notice::warning(note).show(ui);
+            }
+            remove
+        })
     }
 }

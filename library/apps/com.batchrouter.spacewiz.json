@@ -27,5 +27,11 @@
       "size": 41173860,
       "sha256": "ed3788f771ae3e0660c5c81fc44efbe4ff7272be7083af7217545e27884e301c"
     }
-  ]
+  ],
+  "github": {
+    "repository": "BatchRouter/SpaceWiz",
+    "files": [
+      "SpaceWiz-Setup.ewz"
+    ]
+  }
 }

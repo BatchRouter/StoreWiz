@@ -27,5 +27,11 @@
       "size": 142711147,
       "sha256": "aa0286b4127cbc69d5dd362e2212ddf205348bcfe353382cb6bdfb38112c3ca4"
     }
-  ]
+  ],
+  "github": {
+    "repository": "BatchRouter/SearchWiz",
+    "files": [
+      "SearchWiz-Setup.ewz"
+    ]
+  }
 }

@@ -1,0 +1,83 @@
+name: New versions
+
+# Looks for new releases of the listed programs every hour. BatchRouter's own apps are published
+# by themselves. A new version from another publisher gets a branch and an issue, and waits there.
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: storewiz-follow
+  cancel-in-progress: false
+
+jobs:
+  # Reads other people's packages, so it can change nothing.
+  look:
+    name: Look at GitHub
+    if: github.repository == 'BatchRouter/StoreWiz'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      publish: ${{ steps.look.outputs.publish }}
+      waiting: ${{ steps.look.outputs.waiting }}
+      problems: ${{ steps.look.outputs.problems }}
+    steps:
+      # A schedule runs on dev, but only what is on main is published.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Compare the releases with the published list
+        id: look
+        if: hashFiles('scripts/follow.py') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/follow.py look
+
+  tell:
+    name: Ask for a review
+    needs: look
+    if: >-
+      needs.look.outputs.publish != '' &&
+      (needs.look.outputs.waiting != '[]' || needs.look.outputs.problems != '[]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Open issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAITING: ${{ needs.look.outputs.waiting }}
+          PROBLEMS: ${{ needs.look.outputs.problems }}
+        run: python3 -B scripts/follow.py tell
+
+  publish:
+    name: Start publishing
+    needs: look
+    if: needs.look.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Start the Library run on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/follow.py publish

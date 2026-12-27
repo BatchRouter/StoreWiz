@@ -2,11 +2,9 @@
 
 use std::sync::atomic::Ordering;
 
-use eframe::egui::{
-    self, Align, Color32, Layout, Rect, RichText, Sense, TextureHandle, Ui, UiBuilder, pos2, vec2,
-};
+use eframe::egui::{self, Color32, Rect, RichText, TextureHandle, Ui, pos2};
 use wiz_base::size::size;
-use wiz_ui::{Button, Icon, fonts, icons};
+use wiz_ui::{Icon, fonts, icons};
 
 use super::{Dialog, Store};
 use crate::jobs::{Control, Stage};
@@ -32,43 +30,6 @@ pub fn heading(ui: &mut Ui, text: &str) {
 /// One line, cut with an ellipsis when there is not room for it.
 pub fn one_line(ui: &mut Ui, text: RichText) {
     ui.add(egui::Label::new(text).truncate());
-}
-
-/// A sentence about something that went wrong.
-pub fn warning(ui: &mut Ui, text: &str) {
-    sentence(ui, egui::Label::new(text).wrap());
-}
-
-/// The same on one line, for a row of the list.
-pub fn short_warning(ui: &mut Ui, text: &str) {
-    sentence(ui, egui::Label::new(text).truncate());
-}
-
-fn sentence(ui: &mut Ui, label: egui::Label) {
-    let palette = wiz_ui::palette(ui.ctx());
-    ui.horizontal(|ui| {
-        icons::show(ui, Icon::Warning, 14.0, palette.accent);
-        ui.add(label);
-    });
-}
-
-/// Puts `contents` in the middle of what is left.
-pub fn centered(ui: &mut Ui, width: f32, contents: impl FnOnce(&mut Ui)) {
-    let space = ui.available_rect_before_wrap();
-    let width = width.min(space.width());
-    let area = Rect::from_min_max(
-        pos2(
-            space.center().x - width / 2.0,
-            space.top() + space.height() * 0.25,
-        ),
-        pos2(space.center().x + width / 2.0, space.bottom()),
-    );
-    let mut child = ui.new_child(
-        UiBuilder::new()
-            .max_rect(area)
-            .layout(Layout::top_down(Align::Center)),
-    );
-    contents(&mut child);
 }
 
 /// The app's icon, or a plain sign while there is none.
@@ -162,41 +123,37 @@ impl Store {
         let Some(dialog) = self.dialog.clone() else {
             return;
         };
-        let mut answer = None;
-        let width = (context.content_rect().width() - 64.0).min(400.0);
-        let frame = egui::Frame::popup(&context.global_style()).inner_margin(20);
-        let question = egui::Modal::new(egui::Id::new("storewiz-question")).frame(frame);
-        let modal = question.show(context, |ui| {
-            ui.set_width(width);
-            let (title, yes, icon) = match &dialog {
-                Dialog::Install(id) => (
-                    format!("Install {}?", self.name(id)),
-                    "Install",
-                    Icon::Extract,
-                ),
-                Dialog::Update(ids) if ids.len() == 1 => (
-                    format!("Update {}?", self.name(&ids[0])),
-                    "Update",
-                    Icon::Refresh,
-                ),
-                Dialog::Switch(id) => (
-                    format!("Take {} from another library?", self.name(id)),
-                    "Update",
-                    Icon::Refresh,
-                ),
-                Dialog::Update(ids) => (
-                    format!("Update {} apps?", ids.len()),
-                    "Update",
-                    Icon::Refresh,
-                ),
-                Dialog::Remove(id) => (
-                    format!("Remove {}?", self.name(id)),
-                    "Remove",
-                    Icon::Trash,
-                ),
-            };
-            ui.add(egui::Label::new(heading_text(ui, &title)).wrap());
-            ui.add_space(4.0);
+        let (title, yes, icon) = match &dialog {
+            Dialog::Install(id) => (
+                format!("Install {}?", self.name(id)),
+                "Install",
+                Icon::Extract,
+            ),
+            Dialog::Update(ids) if ids.len() == 1 => (
+                format!("Update {}?", self.name(&ids[0])),
+                "Update",
+                Icon::Refresh,
+            ),
+            Dialog::Switch(id) => (
+                format!("Take {} from another library?", self.name(id)),
+                "Update",
+                Icon::Refresh,
+            ),
+            Dialog::Update(ids) => (
+                format!("Update {} apps?", ids.len()),
+                "Update",
+                Icon::Refresh,
+            ),
+            Dialog::Remove(id) => (format!("Remove {}?", self.name(id)), "Remove", Icon::Trash),
+        };
+        let mut question = wiz_ui::Dialog::new(&title, "")
+            .yes(yes)
+            .icon(icon)
+            .width(400.0);
+        if matches!(dialog, Dialog::Remove(_)) {
+            question = question.danger();
+        }
+        let answer = question.show_with(context, |ui| {
             let say = |ui: &mut Ui, text: &str| {
                 ui.add(egui::Label::new(text).wrap());
                 ui.add_space(4.0);
@@ -250,36 +207,16 @@ impl Store {
                         let names: Vec<_> = ids.iter().map(|id| self.name(id)).collect();
                         say(ui, &names.join(", "));
                     }
-                    // A long list scrolls, so the buttons stay in the window.
-                    let room = (ui.ctx().content_rect().height() - 300.0).max(80.0);
-                    egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
-                        for line in self.sources(ids) {
-                            say(ui, &line);
-                        }
-                    });
+                    for line in self.sources(ids) {
+                        say(ui, &line);
+                    }
                 }
                 Dialog::Remove(_) => say(
                     ui,
                     "ExeWiz removes its copy and the menu entry. The app's own files stay.",
                 ),
             }
-            ui.add_space(8.0);
-            let (row, _) = ui.allocate_exact_size(vec2(width, wiz_ui::CONTROL_HEIGHT), Sense::hover());
-            let mut buttons = ui.new_child(
-                UiBuilder::new()
-                    .max_rect(row)
-                    .layout(Layout::right_to_left(Align::Center)),
-            );
-            if buttons.add(Button::primary(icon, yes)).clicked() {
-                answer = Some(true);
-            }
-            if buttons.add(Button::secondary(Icon::Close, "Cancel")).clicked() {
-                answer = Some(false);
-            }
         });
-        if answer.is_none() && modal.should_close() {
-            answer = Some(false);
-        }
         if let Some(yes) = answer {
             self.dialog = None;
             if yes {

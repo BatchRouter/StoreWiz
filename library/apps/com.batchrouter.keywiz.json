@@ -22,5 +22,12 @@
       "size": 8400308,
       "sha256": "639eeb011235ab374e12a5a3268863882c6573636700d01eca8f0899c908e403"
     }
-  ]
+  ],
+  "github": {
+    "repository": "BatchRouter/KeyWiz",
+    "files": [
+      "KeyWiz-Setup.ewz"
+    ],
+    "prereleases": true
+  }
 }

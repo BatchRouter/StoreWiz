@@ -26,5 +26,11 @@
       "size": 150649199,
       "sha256": "530a96f6119b61b02e60db7f73d8387839ddeee46c8137238d589456922f8080"
     }
-  ]
+  ],
+  "github": {
+    "repository": "BatchRouter/ApiWiz",
+    "files": [
+      "ApiWiz-Setup.ewz"
+    ]
+  }
 }

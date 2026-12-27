@@ -26,5 +26,11 @@
       "size": 143597246,
       "sha256": "c1beb1958d9e950c81261003aa2a5eca0f3c03f06856263024c4001bdddd2768"
     }
-  ]
+  ],
+  "github": {
+    "repository": "BatchRouter/WatchWiz",
+    "files": [
+      "WatchWiz-Setup.ewz"
+    ]
+  }
 }
