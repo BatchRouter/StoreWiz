@@ -26,5 +26,11 @@
       "size": 197502516,
       "sha256": "4899c598b1fb4fe0e3a990923648572f0e723a92cee10f141339fa200f7e5a57"
     }
-  ]
+  ],
+  "github": {
+    "repository": "BatchRouter/BenchWiz",
+    "files": [
+      "BenchWiz-Setup.ewz"
+    ]
+  }
 }

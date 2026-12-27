@@ -26,5 +26,11 @@
       "size": 168689464,
       "sha256": "b036d21d35ee08d6dcf5fa84820de6fc1fdc8a37815656044e2630b7daac4d38"
     }
-  ]
+  ],
+  "github": {
+    "repository": "BatchRouter/McpWiz",
+    "files": [
+      "McpWiz-Setup.ewz"
+    ]
+  }
 }

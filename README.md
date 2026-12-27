@@ -49,7 +49,9 @@ Updates lists the apps that have a newer version. Installed lists what you have,
 
 StoreWiz downloads the file and compares its size and SHA-256 with the library. Then ExeWiz reads the package, and its id and version must match the entry. A file that fails a check is deleted and nothing is installed.
 
-A listing means that the file is the one that was reviewed. It is not a promise that the program is safe. Programs you install run with your own rights.
+BatchRouter's own apps get their new versions in the library by themselves, after ExeWiz read the new package. A person approves each new program, and each new version from another publisher.
+
+A listing means that the file is the one its publisher released. It is not a promise that the program is safe. Programs you install run with your own rights.
 
 ### Updates
 
@@ -101,6 +103,7 @@ cargo fmt --all -- --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 python3 -B scripts/library.py check
+python3 -B -m unittest discover -s scripts
 ```
 
 To see changes in the window while you write them, use [live mode](https://github.com/BatchRouter/CoreWiz/blob/dev/AI/instructions/live.md) from CoreWiz.

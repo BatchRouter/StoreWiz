@@ -21,5 +21,11 @@
       "size": 199304,
       "sha256": "f82e7db5f2bd6227fc978fb878a1e34c68b60f2ec70fcec839bc6f34db7ab0d4"
     }
-  ]
+  ],
+  "github": {
+    "repository": "BatchRouter/DesignWiz",
+    "files": [
+      "DesignWiz-Setup.ewz"
+    ]
+  }
 }

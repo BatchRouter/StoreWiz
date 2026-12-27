@@ -26,5 +26,11 @@
       "size": 139805791,
       "sha256": "ec543e81ddceb2714e6ba8c0ccea0ad2b82fc68866ba2915ebd76b515fefd7ae"
     }
-  ]
+  ],
+  "github": {
+    "repository": "BatchRouter/TaskWiz",
+    "files": [
+      "TaskWiz-Setup.ewz"
+    ]
+  }
 }

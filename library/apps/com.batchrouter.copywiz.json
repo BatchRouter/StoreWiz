@@ -27,5 +27,11 @@
       "size": 80745228,
       "sha256": "fa4078d619c3cb57cce59f0f6abc4fc3d3704fadb9f2ff8db57e610e5a168df5"
     }
-  ]
+  ],
+  "github": {
+    "repository": "BatchRouter/CopyWiz",
+    "files": [
+      "CopyWiz-Setup.ewz"
+    ]
+  }
 }
