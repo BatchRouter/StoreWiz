@@ -2,7 +2,7 @@
 
 A library is an `index.json` file with icons next to it. Any web server with https can host it.
 
-`python3 scripts/library.py build OUT` writes `OUT/library/index.json`, `OUT/library/icons` and a web page at `OUT/index.html` from the files in `library/`.
+`python3 scripts/library.py build OUT` writes `OUT/library/index.json` and `OUT/library/icons` from the files in `library/`. If `OUT/index.html` is there, the list also goes between its `<!-- library -->` and `<!-- /library -->` lines. The standard library's web page in `site/` is made that way.
 
 ## The index
 
