@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use wiz_base::save;
 
 pub const STANDARD_LIBRARY: &str = "https://batchrouter.github.io/StoreWiz/library/index.json";
 const MAX_LIBRARIES: usize = 32;
@@ -66,9 +67,7 @@ fn read<T: DeserializeOwned>(path: &Path) -> Option<T> {
 
 fn write(path: &Path, value: &impl Serialize) -> std::io::Result<()> {
     std::fs::create_dir_all(path.parent().unwrap_or(path))?;
-    let temporary = path.with_extension("json.new");
-    std::fs::write(&temporary, serde_json::to_vec_pretty(value)?)?;
-    std::fs::rename(temporary, path)
+    save::replace(path, &serde_json::to_vec_pretty(value)?)
 }
 
 /// The saved libraries in the order they count. Without a readable file, the

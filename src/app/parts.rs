@@ -5,6 +5,7 @@ use std::sync::atomic::Ordering;
 use eframe::egui::{
     self, Align, Color32, Layout, Rect, RichText, Sense, TextureHandle, Ui, UiBuilder, pos2, vec2,
 };
+use wiz_base::size::size;
 use wiz_ui::{Button, Icon, fonts, icons};
 
 use super::{Dialog, Store};
@@ -94,19 +95,6 @@ pub fn bar(ui: &Ui, rect: Rect, part: f32) {
     let mut done = rect;
     done.set_width(rect.width() * part.clamp(0.0, 1.0));
     ui.painter().rect_filled(done, 2, palette.accent);
-}
-
-pub fn size(bytes: u64) -> String {
-    let megabytes = bytes as f64 / 1e6;
-    if megabytes >= 1000.0 {
-        format!("{:.1} GB", megabytes / 1000.0)
-    } else if megabytes >= 10.0 {
-        format!("{megabytes:.0} MB")
-    } else if megabytes >= 0.1 {
-        format!("{megabytes:.1} MB")
-    } else {
-        format!("{} KB", bytes.div_ceil(1000))
-    }
 }
 
 fn time(seconds: f64) -> String {
