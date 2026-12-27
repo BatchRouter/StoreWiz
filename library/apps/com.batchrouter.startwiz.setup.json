@@ -26,5 +26,11 @@
       "size": 29665333,
       "sha256": "ba50fe6c691ac8b9c98848b37310eb535b724052639681f801f431501838fc7c"
     }
-  ]
+  ],
+  "github": {
+    "repository": "BatchRouter/StartWiz",
+    "files": [
+      "StartWiz-Setup.ewz"
+    ]
+  }
 }

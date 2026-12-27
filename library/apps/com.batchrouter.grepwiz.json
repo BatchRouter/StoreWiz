@@ -26,5 +26,11 @@
       "size": 143515765,
       "sha256": "c5c6a99486a50f10d58fa3adb0c4ece700ef69f795acbb432eec2724c86751b9"
     }
-  ]
+  ],
+  "github": {
+    "repository": "BatchRouter/GrepWiz",
+    "files": [
+      "GrepWiz-Setup.ewz"
+    ]
+  }
 }

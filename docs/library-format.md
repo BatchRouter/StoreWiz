@@ -29,6 +29,7 @@ A library is an `index.json` file with icons next to it. Any web server with htt
 | `version` | A semantic version such as `1.2.0`. |
 | `released` | A date such as `2026-01-31`. |
 | `packages` | 1 to 8 downloads. |
+| `github` | Optional, and only in the files in `library/apps`. The build leaves it out of the index. See below. |
 | `icon` | Added by the build: `path` (under `icons/`), `sha256` and `size`. StoreWiz shows a PNG of at most 128 by 128 pixels and 64 KiB. |
 
 All text is plain text on one line. Control characters and characters that hide or reorder text are refused.
@@ -43,6 +44,16 @@ All text is plain text on one line. Control characters and characters that hide 
 | `sha256` | 64 lowercase hex digits. |
 
 `any` is for packages that run on every computer. StoreWiz prefers a package for your own computer and uses `any` otherwise.
+
+## New versions from GitHub
+
+`github` in an entry says where new versions come from. `scripts/follow.py` reads it, and StoreWiz itself never asks GitHub. [Add an app](add-an-app.md#new-versions) tells what happens with a new version.
+
+| Field | Meaning |
+| --- | --- |
+| `repository` | The owner and name on GitHub, such as `example/notes`. Ids that start with `com.batchrouter.` need a repository of BatchRouter. |
+| `files` | 1 to 8 names of `.ewz` or `.ewiz` files in a release, in the order of `packages`. `{version}` stands for the version. |
+| `prereleases` | `true` also takes prereleases. Without it, only full releases count. |
 
 ## How StoreWiz reads it
 

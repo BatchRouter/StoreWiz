@@ -26,5 +26,11 @@
       "size": 80781406,
       "sha256": "5c49990fa56d089a7546ed93960b2a7c72f6545cf5facae7183b26ae83c531ab"
     }
-  ]
+  ],
+  "github": {
+    "repository": "BatchRouter/ZipWiz",
+    "files": [
+      "ZipWiz-Setup.ewz"
+    ]
+  }
 }

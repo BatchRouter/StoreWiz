@@ -26,5 +26,11 @@
       "size": 132916784,
       "sha256": "9e0cb8d4cb6cb6ab09b769f900034d94a03bae5926be1ab2f26908b4875315ba"
     }
-  ]
+  ],
+  "github": {
+    "repository": "BatchRouter/HashWiz",
+    "files": [
+      "HashWiz-Setup.ewz"
+    ]
+  }
 }

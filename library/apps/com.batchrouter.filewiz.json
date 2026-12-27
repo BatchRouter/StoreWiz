@@ -22,5 +22,12 @@
       "size": 9435463,
       "sha256": "98497fbd16151af959fdc082a67422ff8c5dc3e88991001461a2ff0048b1a647"
     }
-  ]
+  ],
+  "github": {
+    "repository": "BatchRouter/FileWiz",
+    "files": [
+      "FileWiz-Setup.ewz"
+    ],
+    "prereleases": true
+  }
 }

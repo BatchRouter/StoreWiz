@@ -5,6 +5,7 @@
     library.py build OUT
     library.py verify [ID...] --ewiz PATH
     library.py packages FOLDER --ewiz PATH --url-base URL
+    library.py kit FOLDER
 
 Only the standard library is needed (Python 3.11 or later).
 """
@@ -15,11 +16,13 @@ import hashlib
 import html
 import ipaddress
 import json
+import os
 import re
 import shutil
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unicodedata
 import urllib.parse
@@ -35,12 +38,17 @@ TARGETS = ("windows-x64", "windows-arm64", "linux-x64", "linux-arm64",
            "macos-x64", "macos-arm64", "any")
 FIELDS = ("id", "name", "summary", "description", "publisher", "homepage", "source",
           "license", "categories", "version", "released", "packages")
+RELEASE_FIELDS = ("version", "released", "packages")
 PACKAGE_FIELDS = ("targets", "url", "size", "sha256")
 LENGTHS = {"name": 60, "summary": 90, "description": 1000, "publisher": 60, "license": 100}
 MAX_ENTRY = 64 * 1024
 MAX_ICON = 64 * 1024
 MAX_PACKAGE = 4 * 1024**3
 MAX_INDEX = 4 * 1024 * 1024
+
+# The ExeWiz kit that reads the packages, pinned by the release's digest.
+EXEWIZ_URL = "https://github.com/BatchRouter/ExeWiz/releases/download/v0.5.1/ExeWiz-0.5.1-linux-x64.tar.gz"
+EXEWIZ_SHA256 = "d89ccaf3c4ce8f83b382f46fc315fcf27bf950ad2a00bf07ad5f885f22b5f989"
 
 # The pattern that semver.org publishes.
 SEMVER = re.compile(
@@ -51,6 +59,8 @@ ID_PART = re.compile(r"[a-z0-9][a-z0-9-]*")
 RESERVED = {"con", "prn", "aux", "nul", *(f"com{n}" for n in range(10)),
             *(f"lpt{n}" for n in range(10))}
 HOST = re.compile(r"(?:[A-Za-z0-9][A-Za-z0-9.-]*|\[(?P<ip>[0-9A-Fa-f:.]+)\])(?::(?P<port>[0-9]{1,5}))?")
+GITHUB_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
+FILE_NAME = re.compile(r"(?:[A-Za-z0-9._-]|\{version\})+\.(?:ewz|ewiz)")
 LICENSE_ID = r"(?:LicenseRef-)?[A-Za-z0-9][A-Za-z0-9.-]*\+?"
 LICENSE_WORD = re.compile(rf"\(|\)|AND\b|OR\b|WITH\b|{LICENSE_ID}|\S")
 
@@ -123,11 +133,11 @@ def no_twice(pairs):
     return found
 
 
-def check_fields(value, wanted, where, say):
+def check_fields(value, wanted, where, say, optional=()):
     if not isinstance(value, dict):
         say(f"{where} has to be an object")
         return False
-    for name in sorted(set(value) - set(wanted)):
+    for name in sorted(set(value) - set(wanted) - set(optional)):
         say(f"{where} has an unknown field: {name!r}")
     missing = [name for name in wanted if name not in value]
     for name in missing:
@@ -136,7 +146,7 @@ def check_fields(value, wanted, where, say):
 
 
 def check_entry(entry, stem, say):
-    if not check_fields(entry, FIELDS, "the entry", say):
+    if not check_fields(entry, FIELDS, "the entry", say, optional=("github",)):
         return
     for name in FIELDS:
         if name in ("categories", "packages"):
@@ -174,6 +184,48 @@ def check_entry(entry, stem, say):
             or len(set(categories)) != len(categories)):
         say("categories has to list one or more of: " + ", ".join(CATEGORIES))
     check_packages(entry["packages"], say)
+    if "github" in entry and check_github(entry["id"], entry["github"], say):
+        check_release(entry, say)
+
+
+def check_github(name, github, say):
+    """Where new versions come from. scripts/follow.py reads it."""
+    if not check_fields(github, ("repository", "files"), "github", say, optional=("prereleases",)):
+        return False
+    repository, files = github["repository"], github["files"]
+    if not isinstance(repository, str) or not GITHUB_NAME.fullmatch(repository):
+        say("github.repository has to look like owner/name")
+        return False
+    if (not isinstance(files, list) or not 1 <= len(files) <= 8
+            or not all(isinstance(file, str) and FILE_NAME.fullmatch(file) for file in files)
+            or len(set(files)) != len(files)):
+        say("github.files has to list 1 to 8 names of .ewz files")
+        return False
+    if type(github.get("prereleases", False)) is not bool:
+        say("github.prereleases has to be true or false")
+        return False
+    if name.startswith("com.batchrouter.") and not is_own(github):
+        say("only a BatchRouter repository can have an id that starts with com.batchrouter.")
+        return False
+    return True
+
+
+def is_own(github):
+    return github["repository"].startswith("BatchRouter/")
+
+
+def release_file(github, version, file):
+    """The start of a file's address, and its name in the release of `version`."""
+    return f"https://github.com/{github['repository']}/releases/download/", file.replace("{version}", version)
+
+
+def check_release(entry, say):
+    urls = [package.get("url") for package in entry["packages"] if isinstance(package, dict)]
+    wanted = [release_file(entry["github"], entry["version"], file) for file in entry["github"]["files"]]
+    if len(urls) != len(wanted) or not all(
+            isinstance(url, str) and url.startswith(start) and url.count("/") == start.count("/") + 1
+            and url.endswith("/" + name) for url, (start, name) in zip(urls, wanted)):
+        say("packages has to list the files of github.files, in the same order, from that repository")
 
 
 def check_packages(packages, say):
@@ -243,26 +295,32 @@ def load(root=ROOT):
     return found
 
 
-def build(out, root=ROOT):
+def index_of(found):
+    """The index of these entries, and the icon files that belong next to it."""
+    apps, icons = [], {}
+    for entry, icon in sorted(found, key=lambda pair: (pair[0]["name"].lower(), pair[0]["id"])):
+        sha = hashlib.sha256(icon).hexdigest()
+        path = f"icons/{entry['id']}.{sha[:12]}.png"
+        icons[path] = icon
+        apps.append({**{name: entry[name] for name in FIELDS},
+                     "icon": {"path": path, "sha256": sha, "size": len(icon)}})
+    return {"format": 1, "name": NAME, "homepage": HOMEPAGE,
+            "updated": max(app["released"] for app in apps), "apps": apps}, icons
+
+
+def build(out, root=ROOT, found=None):
     """Writes OUT/library and the list in OUT/index.html, when that page is there.
 
     The same input gives the same bytes."""
-    found = load(root)
+    index, icons = index_of(found or load(root))
     target = out / "library"
     if target.exists():
         if not (target / "index.json").is_file():
             raise Invalid([f"{target} exists and is not an earlier build"])
         shutil.rmtree(target)
     (target / "icons").mkdir(parents=True)
-    apps = []
-    for entry, icon in sorted(found, key=lambda pair: (pair[0]["name"].lower(), pair[0]["id"])):
-        sha = hashlib.sha256(icon).hexdigest()
-        path = f"icons/{entry['id']}.{sha[:12]}.png"
+    for path, icon in icons.items():
         (target / path).write_bytes(icon)
-        apps.append({**{name: entry[name] for name in FIELDS},
-                     "icon": {"path": path, "sha256": sha, "size": len(icon)}})
-    index = {"format": 1, "name": NAME, "homepage": HOMEPAGE,
-             "updated": max(app["released"] for app in apps), "apps": apps}
     data = (json.dumps(index, indent=1, ensure_ascii=False) + "\n").encode()
     if len(data) > MAX_INDEX:
         raise Invalid(["index.json is larger than the app reads"])
@@ -338,8 +396,23 @@ def download(url, path, size):
     return length, digest.hexdigest()
 
 
+def kit(folder, get=download):
+    """Puts the pinned ExeWiz for Linux x64 in FOLDER and returns its `ewiz`."""
+    folder.mkdir(parents=True, exist_ok=True)
+    archive = folder / "exewiz.tar.gz"
+    if get(EXEWIZ_URL, archive, 512 * 1024 * 1024)[1] != EXEWIZ_SHA256:
+        raise Invalid(["the ExeWiz kit is not the pinned one"])
+    with tarfile.open(archive) as files:
+        files.extractall(folder, filter="data")
+    return folder / "ewiz"
+
+
 def inspect(ewiz, path):
-    done = subprocess.run([ewiz, "inspect", str(path)], capture_output=True, check=True, timeout=600)
+    # A package comes from someone else, so what reads it gets no token and none of the run's files.
+    clean = {name: value for name, value in os.environ.items()
+             if "TOKEN" not in name.upper() and not name.upper().startswith(("GITHUB_", "ACTIONS_"))}
+    done = subprocess.run([str(ewiz), "inspect", str(path)], capture_output=True, check=True,
+                          timeout=600, env=clean)
     return json.loads(done.stdout)
 
 
@@ -365,6 +438,15 @@ def describe(folder, ewiz, url_base, look=inspect):
     return found
 
 
+def fetch(package, path, get=download):
+    """Downloads a package and compares it with its entry."""
+    length, sha = get(package["url"], path, package["size"])
+    if length < package["size"]:
+        raise OSError(f"the download stopped after {length} bytes; its size or sha256 differs")
+    if (length, sha) != (package["size"], package["sha256"]):
+        raise ValueError(f"size or sha256 differs: {length} bytes, {sha}")
+
+
 def verify(ids, ewiz, root=ROOT, get=download, look=inspect):
     entries = {entry["id"]: entry for entry, _ in load(root)}
     unknown = [wanted for wanted in ids if wanted not in entries]
@@ -378,9 +460,7 @@ def verify(ids, ewiz, root=ROOT, get=download, look=inspect):
             with tempfile.TemporaryDirectory(prefix="storewiz-") as folder:
                 path = Path(folder) / "package.ewz"
                 try:
-                    length, sha = get(package["url"], path, package["size"])
-                    if (length, sha) != (package["size"], package["sha256"]):
-                        raise ValueError(f"size or sha256 differs: {length} bytes, {sha}")
+                    fetch(package, path, get)
                     info = look(ewiz, path)
                     for what, expected, actual in (
                             ("id", entry["id"], info["id"]),
@@ -407,6 +487,7 @@ def main(arguments=None):
     describing.add_argument("folder", type=Path)
     describing.add_argument("--ewiz", required=True)
     describing.add_argument("--url-base", required=True)
+    commands.add_parser("kit").add_argument("folder", type=Path)
     args = parser.parse_args(arguments)
     try:
         if args.command == "check":
@@ -414,6 +495,8 @@ def main(arguments=None):
         elif args.command == "build":
             build(args.out)
             print(f"Built {args.out}")
+        elif args.command == "kit":
+            print(kit(args.folder))
         elif args.command == "packages":
             print(json.dumps(describe(args.folder, args.ewiz, args.url_base), indent=2))
         else:

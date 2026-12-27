@@ -26,5 +26,11 @@
       "size": 60576968,
       "sha256": "1709fb8cca66c55c4ba9d94fad8c7a5bd75aa7ea1b505f7e116c6bb31fd6154d"
     }
-  ]
+  ],
+  "github": {
+    "repository": "BatchRouter/SortWiz",
+    "files": [
+      "SortWiz-Setup.ewz"
+    ]
+  }
 }

@@ -25,5 +25,11 @@
       "size": 30452225,
       "sha256": "0f7354d0a5f7d71ff2fcc55051b3495e50c38b54b606b52c5521f3e311522264"
     }
-  ]
+  ],
+  "github": {
+    "repository": "BatchRouter/TermWiz",
+    "files": [
+      "TermWiz-Setup.ewz"
+    ]
+  }
 }

@@ -26,5 +26,11 @@
       "size": 29473914,
       "sha256": "720a55dd5d7c336346652001304887c0f40d666e4118386faa1d26ae80dfc992"
     }
-  ]
+  ],
+  "github": {
+    "repository": "BatchRouter/StoreWiz",
+    "files": [
+      "StoreWiz-Setup.ewz"
+    ]
+  }
 }

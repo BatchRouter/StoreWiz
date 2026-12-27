@@ -21,5 +21,12 @@
       "size": 18643134,
       "sha256": "a2ebd5973b08ad9fc84d81e0623e22372fd45931644e7a8108ef4b384a5fae7d"
     }
-  ]
+  ],
+  "github": {
+    "repository": "BatchRouter/ShellWiz",
+    "files": [
+      "ShellWiz-Setup.ewz"
+    ],
+    "prereleases": true
+  }
 }
