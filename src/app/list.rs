@@ -4,7 +4,7 @@ use eframe::egui::{
     self, Align, CornerRadius, Key, Layout, Rect, Sense, Stroke, StrokeKind, Ui, UiBuilder,
     WidgetInfo, WidgetType, pos2, text::CCursor, text::CCursorRange, vec2,
 };
-use wiz_ui::{Button, Icon};
+use wiz_ui::{Button, Empty, Icon, Notice, SearchField};
 
 use super::view::search_id;
 use super::{Page, State, Store, parts};
@@ -34,12 +34,8 @@ impl Store {
     }
 
     pub(super) fn search_field(&mut self, ui: &mut Ui) {
-        let field = wiz_ui::text_edit(ui, &mut self.query)
-            .id(search_id())
-            .hint_text("Search apps")
-            .desired_width(f32::INFINITY);
+        let field = SearchField::new(&mut self.query, "Search apps").id(search_id());
         let response = ui.add(field);
-        response.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, "Search apps"));
         if std::mem::take(&mut self.focus_search) {
             response.request_focus();
             let end = CCursorRange::one(CCursor::new(self.query.chars().count()));
@@ -80,7 +76,14 @@ impl Store {
                 });
             }
         });
-        self.notes(ui);
+        // They scroll, so that a low window keeps the list below them.
+        let room = ui.available_height() * 0.4;
+        egui::ScrollArea::vertical()
+            .id_salt("storewiz-notes")
+            .auto_shrink([false, true])
+            .max_height(room)
+            .min_scrolled_height(room)
+            .show(ui, |ui| self.notes(ui));
         ui.add_space(4.0);
         if rows.is_empty() {
             self.empty(ui);
@@ -117,19 +120,20 @@ impl Store {
                 && !seen.contains(&note)
             {
                 seen.push(note);
-                parts::warning(ui, note);
+                Notice::warning(note).show(ui);
             }
         }
         if let Some(problem) = &self.list_problem {
-            parts::warning(ui, problem);
+            Notice::warning(problem).show(ui);
         }
         self.put_back(ui);
         if self.page == Page::Updates {
             for (name, newest, here, page) in self.elsewhere() {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(format!("{name} {newest} is out. You have {here}."));
-                    ui.hyperlink_to("Download page", page);
-                });
+                let text = format!("{name} {newest} is out. You have {here}.");
+                let notice = Notice::info(&text).action("Download page");
+                if notice.show(ui).is_some() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(page));
+                }
             }
         }
     }
@@ -174,27 +178,34 @@ impl Store {
         }
     }
 
-    fn empty(&mut self, ui: &mut Ui) {
+    fn empty(&self, ui: &mut Ui) {
         let loading = !self.loading.is_empty();
-        let text = if !self.query.trim().is_empty() {
-            "Nothing matches. Try fewer or other words."
+        let (icon, title, text) = if !self.query.trim().is_empty() {
+            (
+                Icon::Search,
+                "Nothing matches.",
+                "Try fewer or other words.",
+            )
         } else {
-            match self.page {
+            let title = match self.page {
                 Page::Installed => "Apps you install show up here.",
                 Page::Updates if !self.elsewhere().is_empty() => "No updates for your apps.",
                 Page::Updates => "Everything is up to date.",
                 _ if loading => "Getting the list of apps.",
                 _ if self.addresses.is_empty() => "Add a library to see apps.",
-                _ => "No apps yet. Check your connection, then press Refresh.",
-            }
+                _ => "No apps yet.",
+            };
+            let text = match title {
+                "No apps yet." => "Check your connection, then press Refresh.",
+                _ => "",
+            };
+            (Icon::Grid, title, text)
         };
-        parts::centered(ui, 300.0, |ui| {
-            if loading {
-                ui.spinner();
-                ui.add_space(8.0);
-            }
-            ui.label(parts::muted(ui, text));
-        });
+        let mut empty = Empty::new(icon, title, text);
+        if loading {
+            empty = empty.loading();
+        }
+        empty.show(ui);
     }
 
     fn row(&mut self, ui: &mut Ui, at: usize, id: &str) {
