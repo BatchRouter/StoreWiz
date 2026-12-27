@@ -1,0 +1,29 @@
+{
+  "id": "com.batchrouter.termwiz",
+  "name": "TermWiz",
+  "summary": "Run multiple shells side by side in a native Rust terminal.",
+  "description": "Open PowerShell, WSL, Bash and custom shell profiles in tabs and split panes. Search the scrollback, save a workspace layout, choose your colors and remap shortcuts. Linux requires glibc 2.39 or later.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/TermWiz/",
+  "source": "https://github.com/BatchRouter/TermWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "developer",
+    "system"
+  ],
+  "version": "0.1.0",
+  "released": "2026-12-26",
+  "packages": [
+    {
+      "targets": [
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "windows-x64"
+      ],
+      "url": "https://github.com/BatchRouter/TermWiz/releases/download/v0.1.0/TermWiz-Setup.ewz",
+      "size": 30203314,
+      "sha256": "7bbebd52a01e21720e13ddf41f5861c25d57bec8d45b22694b98d8776f3899a7"
+    }
+  ]
+}
