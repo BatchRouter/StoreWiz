@@ -1,0 +1,37 @@
+{
+  "id": "com.batchrouter.exewiz",
+  "name": "ExeWiz",
+  "summary": "Open, install and build apps packed in one .ewz file.",
+  "description": "Use this copy of ExeWiz to open and build .ewz apps in your library. StoreWiz maintains its own launcher separately. To open .ewz files by double-clicking them, get the native installer from the ExeWiz website.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/ExeWiz/",
+  "source": "https://github.com/BatchRouter/ExeWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "developer",
+    "system"
+  ],
+  "version": "0.5.5",
+  "released": "2026-12-28",
+  "packages": [
+    {
+      "targets": [
+        "linux-arm64",
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "windows-arm64",
+        "windows-x64"
+      ],
+      "url": "https://github.com/BatchRouter/ExeWiz/releases/download/v0.5.5/ExeWiz-Setup.ewz",
+      "size": 174785042,
+      "sha256": "440720bd4e60e3ffae52bb17be23c09d2a176f4950959fd235d732c01c925bc6"
+    }
+  ],
+  "github": {
+    "repository": "BatchRouter/ExeWiz",
+    "files": [
+      "ExeWiz-Setup.ewz"
+    ]
+  }
+}
