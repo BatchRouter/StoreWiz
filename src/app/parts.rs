@@ -129,6 +129,15 @@ impl Store {
                 "Install",
                 Icon::Extract,
             ),
+            Dialog::Batch(apps) => (
+                format!(
+                    "Install {} {}?",
+                    apps.len(),
+                    if apps.len() == 1 { "app" } else { "apps" }
+                ),
+                "Install",
+                Icon::Extract,
+            ),
             Dialog::Update(ids) if ids.len() == 1 => (
                 format!("Update {}?", self.name(&ids[0])),
                 "Update",
@@ -153,6 +162,9 @@ impl Store {
         if matches!(dialog, Dialog::Remove(_)) {
             question = question.danger();
         }
+        if let Dialog::Batch(apps) = &dialog {
+            question = question.ready(self.can_enqueue(apps));
+        }
         let answer = question.show_with(context, |ui| {
             let say = |ui: &mut Ui, text: &str| {
                 ui.add(egui::Label::new(text).wrap());
@@ -174,6 +186,28 @@ impl Store {
                             ui,
                             "The program runs with your own rights, so it can do what you can do. Install it only if you trust the publisher.",
                         );
+                    }
+                }
+                Dialog::Batch(apps) => {
+                    if let Some(problem) = &self.list_problem {
+                        wiz_ui::Notice::warning(problem).show(ui);
+                    } else if !self.can_enqueue(apps) {
+                        wiz_ui::Notice::warning(
+                            "The list changed. Cancel and review your selection again.",
+                        )
+                        .show(ui);
+                    }
+                    say(ui, "Each app runs with your own rights. Install only apps from publishers and libraries you trust.");
+                    if self.standard_unread() && apps.iter().any(|app| app.from != STANDARD_LIBRARY) {
+                        say(ui, "The standard library could not be read, so StoreWiz cannot tell whether it lists these apps too.");
+                    }
+                    for app in apps.iter() {
+                        let Some(package) = app.package(&self.target) else { continue };
+                        ui.separator();
+                        ui.label(strong(ui, &format!("{}  ·  v{}  ·  {}", app.name, app.version, size(package.size))));
+                        for line in source(app, package) {
+                            say(ui, &line);
+                        }
                     }
                 }
                 Dialog::Switch(id) => {

@@ -27,6 +27,7 @@ impl Store {
                 .iter()
                 .find(|(k, _)| *k == key)
                 .map_or("Apps", |(_, name)| name),
+            Page::Queue => "Install queue",
             Page::Installed => "Installed",
             Page::Updates => "Updates",
             Page::Libraries => "Libraries",
@@ -65,7 +66,18 @@ impl Store {
                 // An update from another library has a question of its own.
                 all.retain(|id| !self.switches_library(id));
             }
-            if all.len() > 1 {
+            if self.page == Page::Queue && self.query.is_empty() {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let done = self.batch.iter().all(|id| !self.tasks.contains_key(id));
+                    if ui
+                        .add_enabled(done, Button::quiet(Icon::Close, "Clear finished"))
+                        .clicked()
+                    {
+                        self.batch.clear();
+                        self.go(Page::Discover);
+                    }
+                });
+            } else if all.len() > 1 {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui
                         .add(Button::primary(Icon::Extract, "Update all"))
@@ -127,6 +139,27 @@ impl Store {
             Notice::warning(problem).show(ui);
         }
         self.put_back(ui);
+        if self.page == Page::Queue {
+            let total = self.batch.len();
+            let pending = self
+                .batch
+                .iter()
+                .filter(|id| self.tasks.contains_key(*id))
+                .count();
+            let failed = self
+                .batch
+                .iter()
+                .filter(|id| self.errors.contains_key(*id))
+                .count();
+            let ready = self
+                .batch
+                .iter()
+                .filter(|id| self.installed.contains_key(*id) && !self.tasks.contains_key(*id))
+                .count();
+            let status =
+                format!("{ready} of {total} installed  ·  {pending} pending  ·  {failed} failed");
+            ui.label(parts::muted(ui, &status));
+        }
         if self.page == Page::Updates {
             for (name, newest, here, page) in self.elsewhere() {
                 let text = format!("{name} {newest} is out. You have {here}.");
@@ -236,7 +269,9 @@ impl Store {
             });
         }
         if ui.is_rect_visible(rect) {
-            let fill = if ui.rect_contains_pointer(rect) {
+            let fill = if self.picks.contains(id) {
+                palette.active
+            } else if ui.rect_contains_pointer(rect) {
                 palette.hover
             } else {
                 palette.surface
@@ -254,7 +289,33 @@ impl Store {
                 StrokeKind::Inside,
             );
         }
-        let icon = Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2(40.0, 40.0));
+        let mut left = rect.left() + 12.0;
+        if self.state(id) == State::Install
+            && (self.page != Page::Queue || !self.query.trim().is_empty())
+        {
+            let mark = Rect::from_center_size(pos2(left + 12.0, rect.center().y), vec2(32.0, 32.0));
+            let mut cell = ui.new_child(UiBuilder::new().id_salt(("pick", id)).max_rect(mark));
+            let mut checked = self.picks.contains(id);
+            let pick = wiz_ui::checkbox(&mut cell, &mut checked, "")
+                .on_hover_text(format!("Select {name} for installation"));
+            pick.widget_info(|| {
+                WidgetInfo::selected(
+                    WidgetType::Checkbox,
+                    true,
+                    checked,
+                    format!("Select {name}"),
+                )
+            });
+            if pick.changed() {
+                if checked {
+                    self.picks.insert(id.to_owned());
+                } else {
+                    self.picks.remove(id);
+                }
+            }
+            left += 32.0;
+        }
+        let icon = Rect::from_min_size(pos2(left, rect.top() + 12.0), vec2(40.0, 40.0));
         parts::icon(ui, icon, self.icon(id).as_ref());
         let text = Rect::from_min_max(
             pos2(icon.right() + 12.0, rect.top() + 12.0),
@@ -263,7 +324,30 @@ impl Store {
         let mut words = ui.new_child(UiBuilder::new().max_rect(text));
         words.spacing_mut().item_spacing.y = 2.0;
         words.style_mut().interaction.selectable_labels = false;
-        parts::one_line(&mut words, parts::strong(ui, &name));
+        let mut title = text;
+        if let Some(app) = self.app(id) {
+            let mut meta = format!("v{}", app.version);
+            if let Some(stars) = app.stars {
+                let stars = format!("{stars} {}", if stars == 1 { "star" } else { "stars" });
+                meta = if text.width() < 210.0 {
+                    stars
+                } else {
+                    format!("{stars}    {meta}")
+                };
+            }
+            // Keep the summary full width and reserve the title for the name on narrow screens.
+            let line =
+                ui.painter()
+                    .layout_no_wrap(meta, egui::FontId::proportional(12.0), palette.muted);
+            if text.width() >= line.size().x + 80.0 {
+                let top = pos2(text.right() - line.size().x, text.top() + 1.0);
+                title.max.x = top.x - 8.0;
+                ui.painter().galley(top, line, palette.muted);
+            }
+        }
+        let mut heading = words.new_child(UiBuilder::new().max_rect(title));
+        parts::one_line(&mut heading, parts::strong(ui, &name));
+        words.advance_cursor_after_rect(heading.min_rect());
         if let Some((_, control)) = self.tasks.get(id) {
             let (line, part) = parts::progress(control, self.package(id).map(|p| p.size));
             parts::one_line(&mut words, parts::muted(ui, &line));
@@ -290,7 +374,10 @@ impl Store {
                 .layout(Layout::right_to_left(Align::Center)),
         );
         self.action(&mut side, id, false);
-        if response.clicked() && id != setup::ID {
+        if response.clicked()
+            && id != setup::ID
+            && (self.app(id).is_some() || self.installed.contains_key(id))
+        {
             self.selected = at;
             self.shown = Some(id.to_owned());
         }
@@ -305,10 +392,15 @@ impl Store {
                 .map_or(String::new(), |v| format!("{} to {}", v.here, v.newest));
         }
         let Some(app) = self.app(id) else {
-            let version = &self.installed[id].info.version;
+            let Some(copy) = self.installed.get(id) else {
+                return "No longer in your libraries.".to_owned();
+            };
+            let version = &copy.info.version;
             return format!("Version {version}. Not in your libraries.");
         };
         match (self.state(id), self.page, self.installed.get(id)) {
+            (State::Open, Page::Queue, Some(copy)) => format!("Installed v{}", copy.info.version),
+            (State::Install, Page::Queue, _) => "Installation stopped.".to_owned(),
             (State::Update, Page::Updates, Some(old)) => {
                 format!("{} to {}", old.info.version, app.version)
             }
