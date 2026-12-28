@@ -1,6 +1,6 @@
 [package]
 name = "storewiz"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.92"
 description = "Find, install, update and remove software packed as .ewz files"
