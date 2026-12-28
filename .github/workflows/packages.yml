@@ -38,7 +38,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: BatchRouter/ExeWiz
-          ref: 6879a350fb479b257d3590f752d5be5f7c866258
+          ref: b6fe9b516ec1055ad785e6c6d53ce07a770ec9a2 # v0.5.5
           path: exewiz
           persist-credentials: false
 

@@ -1,0 +1,31 @@
+{
+  "id": "com.batchrouter.docwiz",
+  "name": "DocWiz",
+  "summary": "Find commands and installation guides for the Wiz tools.",
+  "description": "Look up a Wiz tool, read an installation guide and find examples of commands you can run. This copy of the documentation opens locally.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/DocWiz/",
+  "source": "https://github.com/BatchRouter/DocWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "developer"
+  ],
+  "version": "0.2.2",
+  "released": "2026-12-28",
+  "packages": [
+    {
+      "targets": [
+        "any"
+      ],
+      "url": "https://github.com/BatchRouter/DocWiz/releases/download/v0.2.2/DocWiz-Setup.ewz",
+      "size": 633283,
+      "sha256": "3acfb17ac629195d747fdc4a514bccc1a626aa173a5d1908a015a3089a3bf32f"
+    }
+  ],
+  "github": {
+    "repository": "BatchRouter/DocWiz",
+    "files": [
+      "DocWiz-Setup.ewz"
+    ]
+  }
+}

@@ -11,8 +11,8 @@
     "files",
     "system"
   ],
-  "version": "0.5.6",
-  "released": "2026-12-25",
+  "version": "0.5.7",
+  "released": "2026-12-28",
   "packages": [
     {
       "targets": [
@@ -23,9 +23,9 @@
         "windows-arm64",
         "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/CopyWiz/releases/download/v0.5.6/CopyWiz-Setup.ewz",
-      "size": 80745228,
-      "sha256": "fa4078d619c3cb57cce59f0f6abc4fc3d3704fadb9f2ff8db57e610e5a168df5"
+      "url": "https://github.com/BatchRouter/CopyWiz/releases/download/v0.5.7/CopyWiz-Setup.ewz",
+      "size": 87318358,
+      "sha256": "18bf6ce72fca766d1826d60c2956eb1ef782d374c2ee1bb7dca60554de495ce5"
     }
   ],
   "github": {

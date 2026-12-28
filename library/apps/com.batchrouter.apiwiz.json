@@ -10,8 +10,8 @@
   "categories": [
     "developer"
   ],
-  "version": "0.3.0",
-  "released": "2026-12-25",
+  "version": "0.3.1",
+  "released": "2026-12-28",
   "packages": [
     {
       "targets": [
@@ -22,9 +22,9 @@
         "windows-arm64",
         "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/ApiWiz/releases/download/v0.3.0/ApiWiz-Setup.ewz",
-      "size": 150649199,
-      "sha256": "530a96f6119b61b02e60db7f73d8387839ddeee46c8137238d589456922f8080"
+      "url": "https://github.com/BatchRouter/ApiWiz/releases/download/v0.3.1/ApiWiz-Setup.ewz",
+      "size": 170112032,
+      "sha256": "cf6d3c892b83fe44594b233159c3ce6f5576cdc3459d500bc1f93f774771c97f"
     }
   ],
   "github": {

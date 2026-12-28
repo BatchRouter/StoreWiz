@@ -1,8 +1,8 @@
 {
   "id": "com.batchrouter.benchwiz",
   "name": "BenchWiz",
-  "summary": "Measure how long commands take and how fast a disk is.",
-  "description": "BenchWiz has a desktop window with ten CPU, GPU, memory and storage tests. It also times commands and measures reading and writing temporary files, in the window or with the bwiz command. You can save results as JSON. The 3D tests need OpenGL 3.3 or OpenGL ES 3.0. Linux needs glibc 2.35 or later.",
+  "summary": "Compare 27 benchmarks and time your own commands.",
+  "description": "BenchWiz runs ten standard benchmarks and 17 advanced tests. Compare processor, memory, storage and graphics results, time commands and save reports as JSON. Some tests need a compatible GPU. Run tests in the desktop app or with the bwiz command.",
   "publisher": "BatchRouter",
   "homepage": "https://batchrouter.github.io/BenchWiz/",
   "source": "https://github.com/BatchRouter/BenchWiz",
@@ -10,8 +10,8 @@
   "categories": [
     "developer"
   ],
-  "version": "0.4.0",
-  "released": "2026-12-26",
+  "version": "0.5.1",
+  "released": "2026-12-28",
   "packages": [
     {
       "targets": [
@@ -22,9 +22,9 @@
         "windows-arm64",
         "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/BenchWiz/releases/download/v0.4.0/BenchWiz-Setup.ewz",
-      "size": 197502516,
-      "sha256": "4899c598b1fb4fe0e3a990923648572f0e723a92cee10f141339fa200f7e5a57"
+      "url": "https://github.com/BatchRouter/BenchWiz/releases/download/v0.5.1/BenchWiz-Setup.ewz",
+      "size": 190881875,
+      "sha256": "ad94f85da78f9a0741a9d3b9261b759861bfd51d32ee4a1575ed8ad0cf790635"
     }
   ],
   "github": {

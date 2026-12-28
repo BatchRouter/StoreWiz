@@ -10,8 +10,8 @@
   "categories": [
     "developer"
   ],
-  "version": "0.3.0",
-  "released": "2026-12-25",
+  "version": "0.3.1",
+  "released": "2026-12-28",
   "packages": [
     {
       "targets": [
@@ -22,9 +22,9 @@
         "windows-arm64",
         "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/WatchWiz/releases/download/v0.3.0/WatchWiz-Setup.ewz",
-      "size": 143597246,
-      "sha256": "c1beb1958d9e950c81261003aa2a5eca0f3c03f06856263024c4001bdddd2768"
+      "url": "https://github.com/BatchRouter/WatchWiz/releases/download/v0.3.1/WatchWiz-Setup.ewz",
+      "size": 162994121,
+      "sha256": "75a56a055cce25617bda45898b754217069f60d594739cff6e272cc2fef068b9"
     }
   ],
   "github": {
