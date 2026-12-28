@@ -361,7 +361,7 @@ PREVIEWS = {"com.batchrouter." + slug for slug in ("filewiz", "keywiz", "shellwi
 SECTIONS = {
     "apiwiz": "api", "benchwiz": "bench", "bootwiz": "boot", "copywiz": "copy",
     "diskwiz": "disk", "exewiz": "exe", "grepwiz": "grep", "hashwiz": "hash",
-    "mcpwiz": "mcp", "searchwiz": "search", "sortwiz": "sort", "spacewiz": "space",
+    "mcpwiz": "mcp", "notewiz": "note", "searchwiz": "search", "sortwiz": "sort", "spacewiz": "space",
     "storewiz": "store", "taskwiz": "task", "termwiz": "term", "watchwiz": "watch",
     "zipwiz": "zip",
 }
