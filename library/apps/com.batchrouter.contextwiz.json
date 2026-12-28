@@ -1,0 +1,35 @@
+{
+  "id": "com.batchrouter.contextwiz",
+  "name": "ContextWiz",
+  "summary": "Design and preview right-click menus for files and folders.",
+  "description": "Pin commands, group them into submenus and choose when they appear. Try the menu with sample selections, then save a profile for compatible Wiz apps. Explorer and Finder keep their own menus.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/ContextWiz/",
+  "source": "https://github.com/BatchRouter/ContextWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "files",
+    "work"
+  ],
+  "version": "0.2.0",
+  "released": "2026-12-28",
+  "packages": [
+    {
+      "targets": [
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "windows-x64"
+      ],
+      "url": "https://github.com/BatchRouter/ContextWiz/releases/download/v0.2.0/ContextWiz-Setup.ewz",
+      "size": 23219300,
+      "sha256": "59bf7f172c49d659826db339c3babd0069f6ef40be75e91127ff09337a688c49"
+    }
+  ],
+  "github": {
+    "repository": "BatchRouter/ContextWiz",
+    "files": [
+      "ContextWiz-Setup.ewz"
+    ]
+  }
+}
