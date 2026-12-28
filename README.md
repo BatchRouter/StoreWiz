@@ -102,6 +102,8 @@ StoreWiz shows the last list it saved and says how old it is. It does not instal
 
 ## Build from source
 
+The app and its website use the same DesignWiz product colors and artwork. Keep the `wiz-ui` dependency and the `winit` patch at the same DesignWiz commit when you update the lockfile. Check the app and library workflows separately for their BuildWiz revisions.
+
 You need a current stable Rust, 1.92 or later.
 
 ```sh
