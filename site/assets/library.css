@@ -10,6 +10,20 @@
 .library div { min-width: 0; overflow-wrap: anywhere; }
 .library p { margin-top: .3rem; }
 .library .library-facts { font-size: .85rem; }
+.release-info {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .15rem .9rem;
+  font-size: .9rem;
+  font-weight: 640;
+  font-variant-numeric: tabular-nums;
+}
+.release-info a { display: inline-flex; min-height: 2rem; align-items: center; gap: .3rem; }
+.release-info .repo-stars { color: var(--text); text-decoration: none; }
+.repo-stars span { color: #ffcf61; font-size: 1.1rem; line-height: 1; }
+.release-info a:hover { text-decoration: underline; text-underline-offset: .2em; }
+.release-info a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: .2rem; }
 .library-downloads { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem 1rem; }
 .library-downloads a { display: inline-flex; min-height: 2rem; align-items: center; font-weight: 640; }
 .library-resources { margin-top: 1.8rem; }

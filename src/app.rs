@@ -1,5 +1,6 @@
 //! The window's state and what a click does.
 
+mod batch;
 mod details;
 mod libraries;
 mod list;
@@ -28,6 +29,7 @@ const PAGE: &str = "https://github.com/BatchRouter/StoreWiz/releases/latest";
 pub enum Page {
     Discover,
     Category(&'static str),
+    Queue,
     Installed,
     Updates,
     Libraries,
@@ -37,6 +39,8 @@ pub enum Page {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Dialog {
     Install(String),
+    /// Immutable snapshot of the apps and sources shown for approval.
+    Batch(Arc<[App]>),
     /// Updates that remove the old copy first.
     Update(Vec<String>),
     /// An update from a library that the installed copy did not come from.
@@ -93,6 +97,10 @@ pub struct Store {
     /// Old versions of apps that are missing after an update.
     kept: Vec<Kept>,
 
+    /// Picks survive a search or a change of category.
+    picks: HashSet<String>,
+    /// Apps confirmed together, in the order sent to the installer.
+    batch: Vec<String>,
     tasks: HashMap<String, (Action, Arc<Control>)>,
     /// The person closed the window while ExeWiz was halfway.
     closing: bool,
@@ -151,6 +159,8 @@ impl Store {
             origins,
             list_problem: None,
             kept: Vec::new(),
+            picks: HashSet::new(),
+            batch: Vec::new(),
             tasks: HashMap::new(),
             closing: false,
             errors: HashMap::new(),
@@ -338,6 +348,13 @@ impl Store {
                 None => Some(app.from == STANDARD_LIBRARY && self.installed.contains_key(&app.id)),
             },
         );
+        if !self.picks.is_empty() {
+            let picks = std::mem::take(&mut self.picks);
+            self.picks = picks
+                .into_iter()
+                .filter(|id| self.state(id) == State::Install)
+                .collect();
+        }
         if let Page::Category(category) = self.page
             && !self.has_category(category)
         {
@@ -504,6 +521,7 @@ impl Store {
         }
         match self.page {
             Page::Discover => ids(&|_| true),
+            Page::Queue => self.batch.clone(),
             Page::Category(category) => ids(&|app| app.categories.iter().any(|c| c == category)),
             Page::Installed => {
                 let mut list: Vec<String> = self.installed.keys().cloned().collect();
@@ -572,6 +590,7 @@ impl Store {
     pub fn agree(&mut self, dialog: Dialog) {
         match dialog {
             Dialog::Install(id) | Dialog::Switch(id) => self.install(&id),
+            Dialog::Batch(apps) => self.enqueue(&apps),
             Dialog::Update(ids) => {
                 for id in ids {
                     // This needs a question of its own.
@@ -622,6 +641,7 @@ impl Store {
             control: control.clone(),
         };
         if self.queue.send(task).is_ok() {
+            self.picks.remove(id);
             self.tasks.insert(id.to_owned(), (action, control));
         }
     }

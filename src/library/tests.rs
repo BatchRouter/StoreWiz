@@ -239,3 +239,35 @@ fn the_app_reads_every_entry_of_this_repository() {
     let library = parse(&index(apps), STANDARD_LIBRARY, false).unwrap();
     assert_eq!((library.apps.len(), library.skipped), (count, 0));
 }
+
+#[test]
+fn stars_rank_resolved_apps_with_stable_ties_and_tolerate_older_indexes() {
+    let mut alpha = entry("org.example.a", "Alpha", "1.0.0");
+    let mut zed = entry("org.example.z", "Zed", "1.0.0");
+    let mut beta = entry("org.example.b", "Beta", "1.0.0");
+    let mut invalid = entry("org.example.i", "Invalid", "1.0.0");
+    let absent = entry("org.example.c", "Charlie", "1.0.0");
+    alpha["stars"] = json!(0);
+    zed["stars"] = json!(16);
+    beta["stars"] = json!(16);
+    invalid["stars"] = json!(-10);
+    let list = read(vec![absent, zed, beta, alpha, invalid]);
+    assert_eq!(list.skipped, 0);
+    let mut impostor = entry("org.example.a", "Louder", "2.0.0");
+    impostor["stars"] = json!(9999);
+    let apps = join([&list, &read(vec![impostor])], |_| Some(false));
+    let names = apps
+        .iter()
+        .map(|app| (app.name.as_str(), app.stars))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        names,
+        [
+            ("Beta", Some(16)),
+            ("Zed", Some(16)),
+            ("Alpha", Some(0)),
+            ("Charlie", None),
+            ("Invalid", None)
+        ]
+    );
+}

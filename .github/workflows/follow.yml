@@ -1,6 +1,6 @@
 name: New versions
 
-# Looks for new releases of the listed programs every hour. BatchRouter's own apps are published
+# Checks GitHub stars and releases every hour. BatchRouter's own apps are published
 # by themselves. A new version from another publisher gets a branch and an issue, and waits there.
 on:
   schedule:

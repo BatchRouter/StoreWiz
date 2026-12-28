@@ -295,24 +295,28 @@ def load(root=ROOT):
     return found
 
 
-def index_of(found):
+def index_of(found, stars=None):
     """The index of these entries, and the icon files that belong next to it."""
     apps, icons = [], {}
-    for entry, icon in sorted(found, key=lambda pair: (pair[0]["name"].lower(), pair[0]["id"])):
+    for entry, icon in found:
         sha = hashlib.sha256(icon).hexdigest()
         path = f"icons/{entry['id']}.{sha[:12]}.png"
         icons[path] = icon
         apps.append({**{name: entry[name] for name in FIELDS},
                      "icon": {"path": path, "sha256": sha, "size": len(icon)}})
+        count = (stars or {}).get(entry["source"])
+        if type(count) is int and count >= 0:
+            apps[-1]["stars"] = count
+    apps.sort(key=lambda app: (-app.get("stars", -1), app["name"].casefold(), app["id"]))
     return {"format": 1, "name": NAME, "homepage": HOMEPAGE,
             "updated": max(app["released"] for app in apps), "apps": apps}, icons
 
 
-def build(out, root=ROOT, found=None):
+def build(out, root=ROOT, found=None, stars=None, resources=None):
     """Writes OUT/library and the list in OUT/index.html, when that page is there.
 
     The same input gives the same bytes."""
-    index, icons = index_of(found or load(root))
+    index, icons = index_of(found or load(root), stars)
     target = out / "library"
     if target.exists():
         if not (target / "index.json").is_file():
@@ -325,9 +329,11 @@ def build(out, root=ROOT, found=None):
     if len(data) > MAX_INDEX:
         raise Invalid(["index.json is larger than the app reads"])
     (target / "index.json").write_bytes(data)
+    if resources:
+        (target / "github.json").write_text(json.dumps(resources, indent=1) + "\n", encoding="utf-8")
     page = out / "index.html"
     if page.is_file():
-        page.write_bytes(fill(page.read_bytes().decode("utf-8"), index).encode())
+        page.write_bytes(fill(page.read_bytes().decode("utf-8"), index, resources).encode())
 
 
 SYSTEMS = {"windows": "Windows", "macos": "macOS", "linux": "Linux"}
@@ -372,10 +378,7 @@ def downloads(app):
         links.append((label, package["url"]))
     if app["id"].startswith("com.batchrouter."):
         slug = app["id"].removeprefix("com.batchrouter.")
-        if slug == "startwiz.setup":
-            links.append(("Setup options", STARTWIZ + "#installer"))
-        else:
-            links.append(("Install options", STARTWIZ + "#product-" + SECTIONS.get(slug, slug)))
+        links.append(("Install options", STARTWIZ + "#product-" + SECTIONS.get(slug, slug)))
         # Use the same repository and exact tag as the package, including previews.
         repo, marker, asset = packages[0]["url"].partition("/releases/download/")
         if marker and repo.startswith("https://github.com/BatchRouter/"):
@@ -383,17 +386,46 @@ def downloads(app):
     return "".join(f'<a href="{html.escape(url)}">{html.escape(label)}</a>' for label, url in links)
 
 
+def release_info(source, tag, label, stars):
+    """Keep the linked version and the star count legible even when one is missing."""
+    version = html.escape(label)
+    if tag:
+        version = f'<a href="{html.escape(source)}/releases/tag/{html.escape(tag)}">{version}</a>'
+    count = ""
+    if type(stars) is int and stars >= 0:
+        unit = "star" if stars == 1 else "stars"
+        count = (f'<a class="repo-stars" href="{html.escape(source)}/stargazers" '
+                 f'aria-label="{stars:,} GitHub {unit} for {html.escape(source.split("/")[-1])}">'
+                 f'<span aria-hidden="true">★</span> {stars:,}</a>')
+    return f'<span class="release-info">{version}{count}</span>'
+
+
+def version_link(app):
+    """Only link to a release tag that matches the exact listed package."""
+    source = app["source"]
+    version = app["version"]
+    tag = ""
+    prefix = source + "/releases/download/"
+    url = app["packages"][0]["url"]
+    if source.startswith("https://github.com/") and url.startswith(prefix):
+        candidate = url.removeprefix(prefix).partition("/")[0]
+        if urllib.parse.unquote(candidate).removeprefix("v") == version:
+            tag = candidate
+    channel = "Preview" if app["id"] in PREVIEWS else "Version"
+    return release_info(source, tag, f"{channel} {version}", app.get("stars"))
+
+
 def app_list(index):
     escape = html.escape
     rows = []
     for app in index["apps"]:
-        channel = "Preview" if app["id"] in PREVIEWS else "Version"
         rows.append(
             f'<li class="feature-card"><img src="library/{escape(app["icon"]["path"])}" alt="" '
             f'width="48" height="48" loading="lazy"><div><h3>{escape(app["name"])}</h3>'
             f'<p>{escape(app["summary"])}</p>'
-            f'<p class="library-facts">{channel} {escape(app["version"])} from '
-            f'{escape(app["publisher"])}, {escape(app["license"])}<br>{escape(computers(app))}</p>'
+            f'<p class="library-facts">{version_link(app)}</p>'
+            f'<p class="library-facts">{escape(app["publisher"])}, {escape(app["license"])}'
+            f'<br>{escape(computers(app))}</p>'
             f'<p class="library-downloads">{downloads(app)}</p>'
             f'<p class="library-facts"><a href="{escape(app["homepage"])}">Web page</a> · '
             f'<a href="{escape(app["source"])}">Source code</a></p></div></li>')
@@ -401,11 +433,30 @@ def app_list(index):
             f'<p class="library-facts">Updated {escape(index["updated"])}.</p>')
 
 
-def fill(page, index):
+RESOURCES = {"BuildWiz": "1.8.1", "LoginWiz": "0.1.0"}
+
+
+def fill(page, index, resources=None):
     """Put the list between the library markers of a web page."""
     start, end = "<!-- library -->", "<!-- /library -->"
     if page.count(start) != 1 or page.count(end) != 1:
         raise Invalid(["index.html needs one <!-- library --> and one <!-- /library -->"])
+    if "{{StoreWiz}}" in page:
+        store = next(app for app in index["apps"] if app["id"] == "com.batchrouter.storewiz")
+        page = page.replace("{{StoreWiz}}", version_link(store))
+        page = page.replace("{{StoreWiz-version}}", store["version"])
+        # Pin the download and its checksums to the verified edition shown next to them.
+        release, marker, _ = store["packages"][0]["url"].rpartition("/")
+        if marker and release.startswith(REPOSITORY + "/releases/download/"):
+            page = page.replace(f'href="{REPOSITORY}/releases/latest/download/', f'href="{html.escape(release)}/')
+    for name, fallback in RESOURCES.items():
+        resource = (resources or {}).get(name, {})
+        version = resource.get("version", fallback)
+        channel = "Preview" if name == "LoginWiz" else "Version"
+        info = release_info(f"https://github.com/BatchRouter/{name}", f"v{version}",
+                            f"{channel} {version}", resource.get("stars"))
+        page = page.replace("{{" + name + "}}", info)
+        page = page.replace("{{" + name + "-version}}", version)
     before, rest = page.split(start)
     return f"{before}{start}\n{app_list(index)}\n{end}{rest.split(end)[1]}"
 

@@ -1,5 +1,6 @@
 use super::*;
 use crate::library::tests::{entry, index};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
 use eframe::egui::{Event, Key, Modifiers, RawInput, pos2, vec2};
@@ -554,4 +555,112 @@ fn a_kept_version_is_offered_while_its_app_is_missing() {
     assert!(shown.contains("Put it back"), "{shown}");
     store.installed = [installed("org.example.gone", "1.0.0", None)].into();
     assert!(!words(&context, &mut store).contains("Gone is missing"));
+}
+
+#[test]
+fn picks_cross_categories_and_wait_for_approval_before_reaching_the_worker() {
+    let folder = tempfile::tempdir().unwrap();
+    let (context, mut store) = store(folder.path());
+    let (queue, waiting) = mpsc::channel();
+    store.queue = queue;
+    store.picks.insert("org.example.a".into());
+    store.go(Page::Category("games"));
+    store.picks.insert("org.example.z".into());
+    store.query = "alp".into();
+    for width in [520.0, 900.0] {
+        frame(&context, &mut store, width, Vec::new());
+    }
+    store.review();
+    let text = words(&context, &mut store);
+    assert!(
+        text.contains("Install 2 apps?") && text.contains("Alpha") && text.contains("Zed"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Publisher: Example") && text.contains("https://example.org/a.ewz"),
+        "{text}"
+    );
+    assert!(waiting.try_recv().is_err());
+    let review = store.dialog.take().unwrap();
+    store.agree(review);
+    assert_eq!(store.page, Page::Queue);
+    assert_eq!(store.rows(), ["org.example.a", "org.example.z"]);
+    assert!(store.picks.is_empty());
+    let first = waiting.try_recv().unwrap();
+    let second = waiting.try_recv().unwrap();
+    assert_eq!(first.id, "org.example.a");
+    assert_eq!(second.id, "org.example.z");
+    assert!(waiting.try_recv().is_err());
+    for task in [&first, &second] {
+        assert!(matches!(task.action, Action::Install { replace: None, .. }));
+    }
+    finished(
+        &store,
+        &first.id,
+        &first.control,
+        Err(Failure::Message("Download failed.".into())),
+    );
+    store.poll(&context);
+    assert_eq!(store.state(&second.id), State::Busy);
+    assert_eq!(store.errors[&first.id], "Download failed.");
+    assert!(words(&context, &mut store).contains("1 failed"));
+    store.cancel(&second.id);
+    assert!(second.control.cancel.load(Ordering::Relaxed));
+}
+
+#[test]
+fn batch_approval_never_switches_a_package_or_turns_into_an_update() {
+    let folder = tempfile::tempdir().unwrap();
+    let (_, mut store) = store(folder.path());
+    store.picks = ["org.example.a", "org.example.z", "org.example.other"]
+        .map(str::to_owned)
+        .into();
+    store.review();
+    let Some(Dialog::Batch(apps)) = store.dialog.take() else {
+        panic!("no review")
+    };
+    assert_eq!(apps.len(), 2);
+    assert!(store.can_enqueue(&apps));
+    let previous = store.apps.clone();
+    store.apps[0].packages[0].sha256 = "e".repeat(64);
+    store.agree(Dialog::Batch(apps.clone()));
+    assert!(store.tasks.is_empty());
+    store.apps = previous;
+    store.installed = [installed("org.example.z", "1.0.0", None)].into();
+    assert_eq!(store.state("org.example.z"), State::Update);
+    store.agree(Dialog::Batch(apps));
+    assert!(store.tasks.is_empty());
+}
+
+#[test]
+fn clicking_the_check_box_keeps_the_list_open_and_toggles_the_selection() {
+    let folder = tempfile::tempdir().unwrap();
+    let (context, mut store) = store(folder.path());
+    let id = "org.example.a";
+    let row = egui::Id::new(("storewiz-row", id));
+    for chosen in [true, false] {
+        for _ in 0..3 {
+            frame(&context, &mut store, 520.0, Vec::new());
+        }
+        let rect = context.read_response(row).unwrap().rect;
+        let pos = pos2(rect.left() + 24.0, rect.center().y);
+        for pressed in [true, false] {
+            let click = Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            };
+            frame(
+                &context,
+                &mut store,
+                520.0,
+                vec![Event::PointerMoved(pos), click],
+            );
+        }
+        assert_eq!(store.picks.contains(id), chosen);
+        assert!(store.shown.is_none());
+        assert!(store.dialog.is_none());
+        assert!(store.tasks.is_empty());
+    }
 }

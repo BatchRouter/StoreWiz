@@ -54,6 +54,75 @@ def quiet(call, *arguments, **named):
     return value, out.getvalue()
 
 
+class Website(unittest.TestCase):
+    def test_numeric_stars_zero_missing_and_stable_ties(self):
+        found = [(entry(name=name, id=f"org.example.{name}", source=f"https://github.com/BatchRouter/{name}"), PNG)
+                 for name in "edcba"]
+        counts = {app["source"]: n for (app, _), n in zip(found, [None, 0, 1000, 2, 2])}
+        index = library.index_of(found, counts)[0]
+        self.assertEqual([app["name"] for app in index["apps"]], list("cabde"))
+        self.assertEqual(index["apps"][3]["stars"], 0)
+        self.assertNotIn("stars", index["apps"][-1])
+        html = library.app_list(index)
+        self.assertIn("1,000 GitHub stars for c", html)
+        self.assertIn("0 GitHub stars for d", html)
+        self.assertEqual(html.count("/stargazers"), 4)
+
+    def test_current_versions_and_package_links_stay_together(self):
+        value = app("2.0.0", own=True, id="com.batchrouter.storewiz", source=library.REPOSITORY)
+        value["packages"][0]["url"] = library.REPOSITORY + "/releases/download/v2.0.0/StoreWiz-Setup.ewz"
+        index = library.index_of([(value, PNG)], {library.REPOSITORY: 1})[0]
+        page = (library.ROOT / "site/index.html").read_text(encoding="utf-8")
+        rendered = library.fill(page, index, {"BuildWiz": {"version": "2.1.0", "stars": 12}})
+        self.assertIn('"softwareVersion": "2.0.0"', rendered)
+        self.assertIn('/releases/download/v2.0.0/SHA256SUMS', rendered)
+        self.assertIn('/releases/tag/v2.0.0">Version 2.0.0', rendered)
+        self.assertIn('1 GitHub star for StoreWiz', rendered)
+        self.assertIn('/releases/download/v2.1.0/BuildWiz-2.1.0.zip', rendered)
+        self.assertNotIn("{{", rendered)
+
+    def test_api_outage_retains_counts_and_resources(self):
+        def offline(*_):
+            raise OSError("offline")
+
+        old = {"BuildWiz": {"version": "3.0.0", "stars": 14}, "LoginWiz": {"version": "0.1.0"}}
+        shown = live(app(stars=7))
+        shown["apps"][0]["stars"] = 7
+        (counts, resources, _), _ = quiet(follow.web_metadata, shown, lambda _: old, offline, offline)
+        self.assertEqual(counts[shown["apps"][0]["source"]], 7)
+        self.assertEqual(resources, old)
+
+    def test_star_changes_alone_start_a_publish(self):
+        entries = [(app(), PNG)]
+        shown = library.index_of(entries)[0]
+        source = shown["apps"][0]["source"]
+        metadata = {name: {"version": version} for name, version in library.RESOURCES.items()}
+        with mock.patch.object(follow, "published", return_value=shown), \
+                mock.patch.object(library, "load", return_value=entries), \
+                mock.patch.object(follow, "follow", return_value=follow.Result(entries, [], [])), \
+                mock.patch.object(follow, "web_metadata", return_value=({source: 0}, metadata, metadata)), \
+                mock.patch.object(follow, "output") as output:
+            quiet(follow.look, None)
+            self.assertTrue(output.call_args.kwargs["publish"])
+            shown["apps"][0]["stars"] = 0
+            quiet(follow.look, None)
+            self.assertFalse(output.call_args.kwargs["publish"])
+
+    def test_new_buildwiz_needs_expected_uploaded_asset_and_digest(self):
+        repo = "BatchRouter/BuildWiz"
+        release_info = release("2.0.0", repo)
+        files = ["BuildWiz-2.0.0.zip", "SHA256SUMS"]
+        asset = release_info["assets"][0]
+        release_info["assets"] = [{**asset, "name": name, "browser_download_url":
+                                   f"https://github.com/{repo}/releases/download/v2.0.0/{name}"} for name in files]
+        def resources():
+            return quiet(follow.web_metadata, live(app()), lambda _: {}, lambda: {},
+                         lambda name: [release_info] if name == repo else [])[0][1]
+        self.assertEqual(resources()["BuildWiz"]["version"], "2.0.0")
+        release_info["assets"][0]["digest"] = None
+        self.assertEqual(resources()["BuildWiz"]["version"], library.RESOURCES["BuildWiz"])
+
+
 class Follow(unittest.TestCase):
     def run_follow(self, value, releases, shown=None, get=get, look=None, inside=None):
         def reads(ewiz, path):
