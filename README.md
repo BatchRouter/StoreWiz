@@ -1,6 +1,6 @@
 <p align="center"><img src=".github/wiz-mark.svg" width="96" height="96" alt=""></p>
 <h1 align="center">StoreWiz</h1>
-<p align="center">Find an app, install it with one click and keep it up to date.</p>
+<p align="center">Browse apps, install several at once and keep them up to date.</p>
 
 ## Install
 
@@ -37,11 +37,30 @@ Compare a file with [SHA256SUMS](https://github.com/BatchRouter/StoreWiz/release
 
 ![StoreWiz with the list of apps](docs/store.png)
 
-1. Open StoreWiz and pick an app from the list, or type a few letters to search.
-2. Choose Install, and agree in the window that shows the publisher and the address.
+1. Browse popular apps first or search by name. The stars beside a listing are its GitHub stars. The standard library checks for changes every hour.
+2. Choose **Install** for one app, or select several apps and choose **Review installs**. Check the publishers and package addresses before confirming.
 3. Choose Open when it is done. The app is also in your menu.
 
 Updates lists the apps that have a newer version. Installed lists what you have, with a button to remove it.
+
+## Terminal picker
+
+StoreWiz replaces the original StartWiz desktop and terminal pickers. Use the standard library from a terminal with the following commands. If StoreWiz is outside your PATH, use the path to the executable.
+
+| Command | What it does |
+| --- | --- |
+| `storewiz --list` | List apps, release versions and compatibility for this computer. |
+| `storewiz --dry-run CopyWiz ZipWiz` | Review the matching downloads without installing. |
+| `storewiz --terminal` | Pick several apps by number. Check the packages and type `yes` to install. |
+| `storewiz --plain` | Open the same text menu for small terminals and screen readers. |
+
+On Windows, run the following in PowerShell after using the per-user Windows installer. Waiting for the windowed program keeps the terminal available for the prompts.
+
+```powershell
+Start-Process -Wait -NoNewWindow -FilePath "$env:LOCALAPPDATA\Programs\StoreWiz\storewiz.exe" -ArgumentList '--terminal'
+```
+
+The picker needs an internet connection and the standard library. Press Enter at the selection prompt to cancel. Use the desktop window for updates, removal and extra libraries.
 
 ## Features
 
@@ -110,7 +129,7 @@ To see changes in the window while you write them, use [live mode](https://githu
 
 ## Goes well with
 
-[StartWiz](https://batchrouter.github.io/StartWiz/) shows the Wiz tools and installs several in one go. [ExeWiz](https://batchrouter.github.io/ExeWiz/) makes and runs the `.ewz` packages. StoreWiz sets up its own ExeWiz launcher. The ExeWiz package in the library adds a separate desktop copy. [CoreWiz](https://batchrouter.github.io/CoreWiz/) lets you browse the Rust source for wiz-mounts offline. The [web library](https://batchrouter.github.io/StoreWiz/#library) links each app to its other installer formats and lists BuildWiz and the LoginWiz test preview separately. The window's design comes from [DesignWiz](https://batchrouter.github.io/DesignWiz/). [BatchRouter](https://batchrouter.com) makes them.
+[StartWiz](https://batchrouter.github.io/StartWiz/) is the web directory for Wiz tools, release notes and individual downloads. [ExeWiz](https://batchrouter.github.io/ExeWiz/) makes and runs the `.ewz` packages. StoreWiz sets up its own ExeWiz launcher. The ExeWiz package in the library adds a separate desktop copy. [CoreWiz](https://batchrouter.github.io/CoreWiz/) lets you browse the Rust source for wiz-mounts offline. The [web library](https://batchrouter.github.io/StoreWiz/#library) links each app to its other installer formats and lists BuildWiz and the LoginWiz test preview separately. The window's design comes from [DesignWiz](https://batchrouter.github.io/DesignWiz/). [BatchRouter](https://batchrouter.com) makes them.
 
 ## License
 

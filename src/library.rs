@@ -58,7 +58,7 @@ pub struct Icon {
     pub size: u64,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct App {
     pub id: String,
     pub name: String,
@@ -67,6 +67,7 @@ pub struct App {
     pub publisher: String,
     pub homepage: String,
     pub source: String,
+    pub stars: Option<u64>,
     pub license: String,
     pub categories: Vec<String>,
     pub version: Version,
@@ -163,6 +164,8 @@ struct RawApp {
     publisher: String,
     homepage: String,
     source: String,
+    #[serde(default)]
+    stars: serde_json::Value,
     license: String,
     categories: Vec<String>,
     version: String,
@@ -305,6 +308,7 @@ fn check(raw: RawApp, library: &str, from: &str, local: bool) -> Option<App> {
         publisher: raw.publisher,
         homepage: raw.homepage,
         source: raw.source,
+        stars: raw.stars.as_u64(),
         license: raw.license,
         categories,
         version,
@@ -422,7 +426,14 @@ pub fn join<'a>(
         }
     }
     let mut apps: Vec<App> = found.into_values().cloned().collect();
-    apps.sort_by_cached_key(|app| (app.name.to_lowercase(), app.id.clone()));
+    // Rank only after resolving library precedence and installed origins.
+    apps.sort_by_cached_key(|app| {
+        (
+            std::cmp::Reverse(app.stars),
+            app.name.to_lowercase(),
+            app.id.clone(),
+        )
+    });
     apps
 }
 

@@ -58,6 +58,11 @@ impl Store {
                 .show_inside(ui, |ui| self.missing(ui));
             return;
         }
+        if !self.picks.is_empty() {
+            egui::Panel::bottom("storewiz-selection")
+                .frame(frame(palette.surface, 10))
+                .show_inside(ui, |ui| self.selection_bar(ui));
+        }
         let narrow = ui.available_width() < NARROW;
         egui::Panel::left("storewiz-pages")
             .exact_size(if narrow { 144.0 } else { 188.0 })
@@ -133,6 +138,9 @@ impl Store {
         } else {
             "Updates".to_owned()
         };
+        if !self.batch.is_empty() {
+            pages.push((Page::Queue, Icon::Extract, "Install queue".to_owned()));
+        }
         pages.push((Page::Installed, Icon::Check, "Installed".to_owned()));
         pages.push((Page::Updates, Icon::Extract, updates));
         pages.push((Page::Libraries, Icon::List, "Libraries".to_owned()));

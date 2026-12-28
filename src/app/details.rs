@@ -102,6 +102,9 @@ impl Store {
                 fact(ui, "Installed version", installed);
             }
             fact(ui, "Released", &app.released);
+            if let Some(stars) = app.stars {
+                fact(ui, "GitHub stars", &stars.to_string());
+            }
             if let Some(package) = &package {
                 fact(ui, "Download size", &size(package.size));
             }

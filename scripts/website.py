@@ -15,8 +15,10 @@ try:
     site = Path(os.environ["SITE"])
     if os.environ.get("PUBLISH") == "true":
         with tempfile.TemporaryDirectory(prefix="storewiz-kit-") as folder:
-            found = follow.newest_library(library.kit(Path(folder))).found
-            library.build(site, found=found)
+            live = follow.published()
+            found = follow.newest_library(library.kit(Path(folder)), live=live).found
+            stars, resources, _ = follow.web_metadata(live)
+            library.build(site, found=found, stars=stars, resources=resources)
     else:
         library.build(site)
 except library.Invalid as error:

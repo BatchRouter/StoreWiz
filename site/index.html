@@ -34,7 +34,7 @@
   "description": "Find an app, install it with one click and keep it up to date.",
   "applicationCategory": "UtilitiesApplication",
   "operatingSystem": "Windows, macOS, Linux",
-  "softwareVersion": "0.1.1",
+  "softwareVersion": "{{StoreWiz-version}}",
   "isAccessibleForFree": true,
   "license": "https://www.apache.org/licenses/LICENSE-2.0",
   "publisher": {"@type": "Organization", "name": "BatchRouter", "url": "https://batchrouter.com"}
@@ -53,17 +53,16 @@
   <section class="hero" aria-labelledby="page-title">
     <div class="frame hero-grid">
       <div class="hero-copy">
-        <h1 id="page-title">Get apps and keep them new</h1>
-        <p>Pick an app and choose Install. StoreWiz checks the download, puts the app in your menu and tells you when there is a newer version.</p>
+        <h1 id="page-title">Install and update your Wiz apps</h1>
+        <p>Start with the <a href="#install">native installer</a> for your computer. StoreWiz sets up ExeWiz automatically, checks each download and tells you when updates are available.</p>
         <div class="ewz-panel">
-          <a class="button button-primary ewz-download" href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/StoreWiz-Setup.ewz"><span>Download universal installer</span><span class="ewz-extension">.ewz</span></a>
+          <a class="button button-primary" href="#install">Get the native installer</a>
           <p class="ewz-platforms">Windows, macOS and Linux, on x64 and ARM64</p>
-          <p>Open the file with <a href="https://batchrouter.github.io/ExeWiz/">ExeWiz</a>.</p>
+          <p>Already have <a href="https://batchrouter.github.io/ExeWiz/">ExeWiz</a>? <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/StoreWiz-Setup.ewz">Download the universal .ewz installer</a>.</p>
           <p><a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/SHA256SUMS">Installer SHA-256 checksums</a></p>
-          <p>Version 0.1.1</p>
+          <p>{{StoreWiz}}</p>
         </div>
         <div class="actions">
-          <a href="#install">Native installers</a>
           <a href="#library">See the apps</a>
         </div>
       </div>
@@ -79,7 +78,7 @@
     <section class="section" id="library" aria-labelledby="library-title">
       <h2 id="library-title">Apps in the library</h2>
       <p>A listing means the file is the one its publisher released. It is not a promise that the program is safe. StoreWiz also installs and updates <a href="https://batchrouter.github.io/ExeWiz/">ExeWiz</a>, which it needs to open the apps.</p>
-      <p>Open a downloaded .ewz file with ExeWiz. Choose <strong>Install options</strong> for packages by system in StartWiz or <strong>All files</strong> for the full release and checksums.</p>
+      <p>Apps are sorted by GitHub stars. Choose a version for release notes, <strong>Install options</strong> for packages by system or <strong>All files</strong> for checksums and other downloads.</p>
       <label class="library-search" hidden>Search the library <input type="search" placeholder="App, version or system"></label>
       <!-- library -->
       <!-- /library -->
@@ -89,14 +88,15 @@
           <li class="feature-card"><div>
             <h4>BuildWiz</h4>
             <p>Build and publish apps with shared GitHub Actions workflows.</p>
-            <p class="library-facts">Version 1.8.1 · Source ZIP</p>
-            <p class="library-downloads"><a href="https://github.com/BatchRouter/BuildWiz/releases/download/v1.8.1/BuildWiz-1.8.1.zip">Download ZIP</a><a href="https://batchrouter.github.io/StartWiz/#product-buildwiz">Build guide</a><a href="https://github.com/BatchRouter/BuildWiz/releases/tag/v1.8.1">All files</a></p>
+            <p class="library-facts">{{BuildWiz}}</p>
+            <p class="library-downloads"><a href="https://github.com/BatchRouter/BuildWiz/releases/download/v{{BuildWiz-version}}/BuildWiz-{{BuildWiz-version}}.zip">Download ZIP</a><a href="https://batchrouter.github.io/StartWiz/#product-buildwiz">Build guide</a><a href="https://github.com/BatchRouter/BuildWiz/releases/tag/v{{BuildWiz-version}}">All files</a></p>
           </div></li>
           <li class="feature-card"><div>
             <h4>LoginWiz</h4>
             <p>Test the sign-in preview only in a disposable virtual machine. Take a snapshot first and keep the existing sign-in method available.</p>
-            <p class="library-facts">Preview 0.1.0 · Windows x64 and Linux x64</p>
-            <p class="library-downloads"><a href="https://batchrouter.github.io/StartWiz/#product-loginwiz">Testing guide</a><a href="https://github.com/BatchRouter/LoginWiz/releases/tag/v0.1.0">Release notes</a></p>
+            <p class="library-facts">{{LoginWiz}}</p>
+            <p class="library-facts">Windows x64 and Linux x64</p>
+            <p class="library-downloads"><a href="https://batchrouter.github.io/StartWiz/#product-loginwiz">Testing guide</a><a href="https://github.com/BatchRouter/LoginWiz/releases/tag/v{{LoginWiz-version}}">Release notes</a></p>
           </div></li>
         </ul>
       </div>
@@ -105,6 +105,7 @@
     </section>
     <section class="section" id="install" aria-labelledby="install-title">
       <h2 id="install-title">Install StoreWiz</h2>
+      <p>Choose a command or download an installer for your system. StoreWiz sets up ExeWiz for you the first time you need it.</p>
       <p>The commands install StoreWiz for your account only and compare the download with the SHA-256 list of the release. They need no administrator rights.</p>
       <h3>Windows, in PowerShell</h3>
       <pre data-wiz-copy tabindex="0"><code>irm https://github.com/BatchRouter/StoreWiz/releases/latest/download/install.ps1 | iex</code></pre>

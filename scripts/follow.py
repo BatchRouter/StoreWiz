@@ -194,11 +194,73 @@ def follow(found, live, ewiz, releases=releases_of, get=library.download, look=l
     return result
 
 
-def newest_library(ewiz, root=library.ROOT):
-    result = follow(library.load(root), published(), ewiz)
+def newest_library(ewiz, root=library.ROOT, live=None):
+    result = follow(library.load(root), live if live is not None else published(), ewiz)
     for problem in result.problems:
         print(f"::warning::{problem}")
     return result
+
+
+def public_stars():
+    """One paged request for the public repositories shared by the library."""
+    counts = {}
+    for page in range(1, 51):
+        repos = read(f"{API}/orgs/BatchRouter/repos?type=public&per_page=100&page={page}",
+                     os.environ.get("GH_TOKEN"))
+        if not isinstance(repos, list):
+            raise ValueError("GitHub did not return a list of repositories")
+        for repo in repos:
+            path, count = repo["full_name"], repo["stargazers_count"]
+            if (isinstance(path, str) and path.startswith("BatchRouter/") and library.GITHUB_NAME.fullmatch(path)
+                    and repo.get("private") is False and type(count) is int and count >= 0):
+                counts["https://github.com/" + path] = count
+        if len(repos) < 100:
+            break
+    return counts
+
+
+def web_metadata(live, get=read, counts=public_stars, releases=releases_of):
+    """Only take counts and validated resource versions from the last successful website."""
+    errors = (OSError, ValueError, KeyError, TypeError, http.client.HTTPException, Refused)
+    stars = {app["source"]: app["stars"] for app in live["apps"] if "stars" in app}
+    try:
+        previous = get(library.HOMEPAGE + "library/github.json")
+        if not isinstance(previous, dict):
+            previous = {}
+    except errors:
+        previous = {}
+    try:
+        stars.update(counts())
+    except errors:
+        print("::warning::GitHub star counts are unavailable. Keeping published counts.")
+
+    resources = {}
+    for name, fallback in library.RESOURCES.items():
+        repo = "BatchRouter/" + name
+        source = "https://github.com/" + repo
+        old = previous.get(name)
+        old = old if isinstance(old, dict) else {}
+        version = old.get("version")
+        if (not isinstance(version, str) or len(version) > 100 or not library.SEMVER.fullmatch(version)
+                or order(version) < order(fallback)):
+            version = fallback
+        # These two tools have no installable library entry. Check their expected assets
+        # with the same digest, repository and release-channel rules as the packages.
+        files = ["BuildWiz-{version}.zip"] if name == "BuildWiz" else [
+            "loginwiz-linux-x64.tar.gz", "loginwiz-windows-x64.zip"]
+        github = {"repository": repo, "files": [*files, "SHA256SUMS"], "prereleases": name == "LoginWiz"}
+        try:
+            fresh = newest({"github": github}, releases(repo))
+            if (order(fresh["version"]) > order(version)
+                    and f'/releases/download/v{fresh["version"]}/' in urllib.parse.unquote(fresh["packages"][0]["url"])):
+                version = fresh["version"]
+        except errors:
+            print(f"::warning::Could not confirm {name}'s assets, keeping {version}.")
+        resources[name] = {"version": version}
+        count = stars.get(source, old.get("stars"))
+        if type(count) is int and count >= 0:
+            resources[name]["stars"] = count
+    return stars, resources, previous
 
 
 def update(ids, ewiz, root=library.ROOT, releases=releases_of, get=library.download, look=library.inspect):
@@ -315,7 +377,8 @@ def output(**values):
 def look(ewiz):
     live = published()
     result = follow(library.load(), live, ewiz)
-    index = library.index_of(result.found)[0]
+    stars, resources, previous = web_metadata(live)
+    index = library.index_of(result.found, stars)[0]
     before = {app["id"]: app["version"] for app in live["apps"]}
     for app in index["apps"]:
         if before.get(app["id"]) != app["version"]:
@@ -324,8 +387,9 @@ def look(ewiz):
         print(f"{new['name']} {new['version']} waits for a review.")
     for problem in result.problems:
         print(f"::warning::{problem}")
-    print("The published list is out of date." if index != live else "The published list is up to date.")
-    output(publish=index != live, waiting=result.waiting, problems=result.problems)
+    changed = index != live or resources != previous
+    print("The website is out of date." if changed else "The website is up to date.")
+    output(publish=changed, waiting=result.waiting, problems=result.problems)
 
 
 def main(arguments=None):

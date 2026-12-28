@@ -1,6 +1,7 @@
-#![windows_subsystem = "windows"]
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
 mod app;
+mod cli;
 mod exewiz;
 mod jobs;
 mod library;
@@ -14,15 +15,26 @@ const PRODUCT: wiz_ui::Product = wiz_ui::Product::StoreWiz;
 const NAME: &str = "StoreWiz";
 
 fn main() {
-    match std::env::args().nth(1).as_deref() {
-        None => window(),
-        Some("--version") => println!("storewiz {}", env!("CARGO_PKG_VERSION")),
+    let mut args = std::env::args().skip(1);
+    let Some(option) = args.next() else {
+        return window();
+    };
+    #[cfg(windows)]
+    if option != "--get-exewiz" {
+        cli::attach_console();
+    }
+    match option.as_str() {
+        "--version" => println!("storewiz {}", env!("CARGO_PKG_VERSION")),
         // The installers call this, so that apps can be installed at once.
-        Some("--get-exewiz") => match setup::from_command_line(&folders().cache) {
+        "--get-exewiz" if args.len() == 0 => match setup::from_command_line(&folders().cache) {
             Ok(message) => println!("{message}"),
             Err(message) => fail(&message),
         },
-        Some(_) => fail("Usage: storewiz [--version | --get-exewiz]"),
+        _ => {
+            if let Err(message) = cli::run(&option, args.collect()) {
+                fail(&message.to_string());
+            }
+        }
     }
 }
 
