@@ -10,8 +10,8 @@
   "categories": [
     "system"
   ],
-  "version": "0.3.0",
-  "released": "2026-12-25",
+  "version": "0.3.1",
+  "released": "2026-12-28",
   "packages": [
     {
       "targets": [
@@ -22,9 +22,9 @@
         "windows-arm64",
         "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/TaskWiz/releases/download/v0.3.0/TaskWiz-Setup.ewz",
-      "size": 139805791,
-      "sha256": "ec543e81ddceb2714e6ba8c0ccea0ad2b82fc68866ba2915ebd76b515fefd7ae"
+      "url": "https://github.com/BatchRouter/TaskWiz/releases/download/v0.3.1/TaskWiz-Setup.ewz",
+      "size": 159160466,
+      "sha256": "e98798b6e854a973dd60c17b6bffcfe936517fe3a50aa9474d192fd048b90ac9"
     }
   ],
   "github": {

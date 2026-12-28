@@ -1,0 +1,36 @@
+{
+  "id": "com.batchrouter.diskwiz",
+  "name": "DiskWiz",
+  "summary": "Inspect disks and try partition changes in a disk image.",
+  "description": "DiskWiz shows how disks are partitioned. Plan changes in a new GPT disk image and review the layout before you use it.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/DiskWiz/",
+  "source": "https://github.com/BatchRouter/DiskWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "system"
+  ],
+  "version": "0.2.2",
+  "released": "2026-12-28",
+  "packages": [
+    {
+      "targets": [
+        "linux-arm64",
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "windows-arm64",
+        "windows-x64"
+      ],
+      "url": "https://github.com/BatchRouter/DiskWiz/releases/download/v0.2.2/DiskWiz-Setup.ewz",
+      "size": 155458944,
+      "sha256": "5844c737afa8eb5f8cd34b6e165e133c4075baf2fb3caf94d4e77c671f851336"
+    }
+  ],
+  "github": {
+    "repository": "BatchRouter/DiskWiz",
+    "files": [
+      "DiskWiz-Setup.ewz"
+    ]
+  }
+}

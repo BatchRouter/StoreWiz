@@ -10,8 +10,8 @@
   "categories": [
     "files"
   ],
-  "version": "0.1.0",
-  "released": "2026-12-25",
+  "version": "0.1.1",
+  "released": "2026-12-28",
   "packages": [
     {
       "targets": [
@@ -22,9 +22,9 @@
         "windows-arm64",
         "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/SortWiz/releases/download/v0.1.0/SortWiz-Setup.ewz",
-      "size": 60576968,
-      "sha256": "1709fb8cca66c55c4ba9d94fad8c7a5bd75aa7ea1b505f7e116c6bb31fd6154d"
+      "url": "https://github.com/BatchRouter/SortWiz/releases/download/v0.1.1/SortWiz-Setup.ewz",
+      "size": 65036840,
+      "sha256": "7726400d9069c7928ea3a02f83c2415d86345bb38dc4a120fc87625a2c2e3fac"
     }
   ],
   "github": {
