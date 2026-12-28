@@ -10,8 +10,8 @@
   "categories": [
     "developer"
   ],
-  "version": "0.3.0",
-  "released": "2026-12-25",
+  "version": "0.3.1",
+  "released": "2026-12-28",
   "packages": [
     {
       "targets": [
@@ -22,9 +22,9 @@
         "windows-arm64",
         "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/GrepWiz/releases/download/v0.3.0/GrepWiz-Setup.ewz",
-      "size": 143515765,
-      "sha256": "c5c6a99486a50f10d58fa3adb0c4ece700ef69f795acbb432eec2724c86751b9"
+      "url": "https://github.com/BatchRouter/GrepWiz/releases/download/v0.3.1/GrepWiz-Setup.ewz",
+      "size": 162191126,
+      "sha256": "2a71f27567704a496c5d6d1f2b9d7048d52a25bbfcee8b899508fd2a81331e5a"
     }
   ],
   "github": {

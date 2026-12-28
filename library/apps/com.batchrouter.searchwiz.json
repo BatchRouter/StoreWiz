@@ -11,8 +11,8 @@
     "files",
     "system"
   ],
-  "version": "0.4.8",
-  "released": "2026-12-25",
+  "version": "0.4.9",
+  "released": "2026-12-28",
   "packages": [
     {
       "targets": [
@@ -23,9 +23,9 @@
         "windows-arm64",
         "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/SearchWiz/releases/download/v0.4.8/SearchWiz-Setup.ewz",
-      "size": 142711147,
-      "sha256": "aa0286b4127cbc69d5dd362e2212ddf205348bcfe353382cb6bdfb38112c3ca4"
+      "url": "https://github.com/BatchRouter/SearchWiz/releases/download/v0.4.9/SearchWiz-Setup.ewz",
+      "size": 199089842,
+      "sha256": "18985ce153c43ab7e72bb30db84c40361829440e6d28d144d2e874536172cbc3"
     }
   ],
   "github": {

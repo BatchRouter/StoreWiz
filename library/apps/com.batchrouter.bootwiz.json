@@ -1,0 +1,36 @@
+{
+  "id": "com.batchrouter.bootwiz",
+  "name": "BootWiz",
+  "summary": "Write a bootable USB stick or memory card from an image.",
+  "description": "BootWiz writes Linux, Windows and Raspberry Pi images and reads them back to check the copy. Writing erases the selected drive. Check its name and capacity before you start. This is an early release. The Windows and macOS tests used virtual disks.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/BootWiz/",
+  "source": "https://github.com/BatchRouter/BootWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "system"
+  ],
+  "version": "0.1.1",
+  "released": "2026-12-28",
+  "packages": [
+    {
+      "targets": [
+        "linux-arm64",
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "windows-arm64",
+        "windows-x64"
+      ],
+      "url": "https://github.com/BatchRouter/BootWiz/releases/download/v0.1.1/BootWiz-Setup.ewz",
+      "size": 36340796,
+      "sha256": "63d1d8df88e82b1bd01a23046f80c3ab6431b0fb1c0986203dad1886fdbf78c3"
+    }
+  ],
+  "github": {
+    "repository": "BatchRouter/BootWiz",
+    "files": [
+      "BootWiz-Setup.ewz"
+    ]
+  }
+}

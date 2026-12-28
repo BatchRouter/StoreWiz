@@ -10,8 +10,8 @@
   "categories": [
     "developer"
   ],
-  "version": "0.5.0",
-  "released": "2026-12-25",
+  "version": "0.5.1",
+  "released": "2026-12-28",
   "packages": [
     {
       "targets": [
@@ -22,9 +22,9 @@
         "windows-arm64",
         "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/McpWiz/releases/download/v0.5.0/McpWiz-Setup.ewz",
-      "size": 168689464,
-      "sha256": "b036d21d35ee08d6dcf5fa84820de6fc1fdc8a37815656044e2630b7daac4d38"
+      "url": "https://github.com/BatchRouter/McpWiz/releases/download/v0.5.1/McpWiz-Setup.ewz",
+      "size": 187803335,
+      "sha256": "fa8bc7f983549fde0f7fa1539b7896e1901ca7c29874b6731031f06104836f0d"
     }
   ],
   "github": {

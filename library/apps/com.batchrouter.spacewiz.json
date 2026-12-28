@@ -11,8 +11,8 @@
     "files",
     "system"
   ],
-  "version": "0.7.0",
-  "released": "2026-12-25",
+  "version": "0.7.1",
+  "released": "2026-12-28",
   "packages": [
     {
       "targets": [
@@ -23,9 +23,9 @@
         "windows-arm64",
         "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/SpaceWiz/releases/download/v0.7.0/SpaceWiz-Setup.ewz",
-      "size": 41173860,
-      "sha256": "ed3788f771ae3e0660c5c81fc44efbe4ff7272be7083af7217545e27884e301c"
+      "url": "https://github.com/BatchRouter/SpaceWiz/releases/download/v0.7.1/SpaceWiz-Setup.ewz",
+      "size": 49202120,
+      "sha256": "88f54bb50c9f356a96b4a367a44558cd1faec7dc6673d1bc73b66a362ccc9b12"
     }
   ],
   "github": {
