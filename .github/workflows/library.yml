@@ -56,7 +56,7 @@ jobs:
   # BuildWiz adds the shared header, footer and styles to site/ and publishes it from main.
   website:
     needs: check
-    uses: BatchRouter/BuildWiz/.github/workflows/pages.yml@8dc0a1ea1dd1688672bca07d7459dde976b51df8 # shared site navigation with NoteWiz
+    uses: BatchRouter/BuildWiz/.github/workflows/pages.yml@fbdfbb455fb08b9e60aa13e86c605d3d18d802aa # v1.8.2
     permissions:
       contents: read
       pages: write
