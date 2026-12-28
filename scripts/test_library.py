@@ -170,6 +170,27 @@ class Library(unittest.TestCase):
         with self.assertRaises(library.Invalid):
             library.build(self.root / "out", self.root)
 
+    def test_downloads_use_the_listed_packages_and_release(self):
+        app = entry(id="com.batchrouter.filewiz")
+        url = "https://github.com/BatchRouter/FileWiz/releases/download/v1.0.0/FileWiz-Setup.ewz"
+        app["packages"][0]["url"] = url
+        links = library.downloads(app)
+        self.assertIn(f'href="{url}"', links)
+        self.assertIn("StartWiz/#product-filewiz", links)
+        self.assertIn("FileWiz/releases/tag/v1.0.0", links)
+        self.assertNotIn("/latest", links)
+
+    def test_downloads_name_separate_targets_and_escape_links(self):
+        packages = [
+            {"targets": ["windows-x64"], "url": "https://example.org/a.ewz?x=3&y=4"},
+            {"targets": ["linux-arm64"], "url": "https://example.org/b.ewz"},
+        ]
+        links = library.downloads(entry(packages=packages))
+        self.assertIn("Windows, on x64", links)
+        self.assertIn("Linux, on ARM64", links)
+        self.assertIn("?x=3&amp;y=4", links)
+        self.assertEqual(links.count("<a "), 2)
+
     def test_computers_in_words(self):
         for targets, words in (
                 (library.TARGETS[:-1], "Windows, macOS and Linux, on x64 and ARM64"),

@@ -11,19 +11,21 @@
     "developer",
     "system"
   ],
-  "version": "0.1.2",
+  "version": "0.1.3",
   "released": "2026-12-28",
   "packages": [
     {
       "targets": [
+        "linux-arm64",
         "linux-x64",
         "macos-arm64",
         "macos-x64",
+        "windows-arm64",
         "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/TermWiz/releases/download/v0.1.2/TermWiz-Setup.ewz",
-      "size": 26666619,
-      "sha256": "5ff26e7de2848ea3e9ffea32cd61109d96a46867e09f3fcb6a872da4ae0acbf0"
+      "url": "https://github.com/BatchRouter/TermWiz/releases/download/v0.1.3/TermWiz-Setup.ewz",
+      "size": 41220282,
+      "sha256": "0bb23b795e7fed39b28d35ae1159daff383b01a4811cf5fd23dcd1134bbc9b65"
     }
   ],
   "github": {

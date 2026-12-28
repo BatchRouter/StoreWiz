@@ -10,8 +10,8 @@
   "categories": [
     "system"
   ],
-  "version": "0.1.0",
-  "released": "2026-12-25",
+  "version": "0.1.1",
+  "released": "2026-12-28",
   "packages": [
     {
       "targets": [
@@ -22,9 +22,9 @@
         "windows-arm64",
         "windows-x64"
       ],
-      "url": "https://github.com/BatchRouter/StoreWiz/releases/download/v0.1.0/StoreWiz-Setup.ewz",
-      "size": 29473914,
-      "sha256": "720a55dd5d7c336346652001304887c0f40d666e4118386faa1d26ae80dfc992"
+      "url": "https://github.com/BatchRouter/StoreWiz/releases/download/v0.1.1/StoreWiz-Setup.ewz",
+      "size": 34344826,
+      "sha256": "c4618c5effd10962c0e17bc081c2da9b89b360cea504c9ffb1f7bef738938829"
     }
   ],
   "github": {
