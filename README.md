@@ -84,6 +84,8 @@ A library is one `index.json` file on a web server. Open Libraries, paste the ht
 
 An installed app gets its updates only from the library it came from. If StoreWiz does not know that library, the standard library counts when it lists the app. Otherwise StoreWiz asks before it takes the app from another library. Only the standard library can list BatchRouter's own apps.
 
+Search for [ContextWiz](https://batchrouter.github.io/ContextWiz/) to design a right-click menu for compatible apps. The editor supports Windows and Linux on x64 and macOS on Intel and Apple silicon. It leaves system file managers alone.
+
 To run your own library, see [the library format](docs/library-format.md). To get an app into the standard one, see [how to add an app](docs/add-an-app.md).
 
 ### Without a connection
