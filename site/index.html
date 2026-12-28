@@ -79,9 +79,27 @@
     <section class="section" id="library" aria-labelledby="library-title">
       <h2 id="library-title">Apps in the library</h2>
       <p>A listing means the file is the one its publisher released. It is not a promise that the program is safe. StoreWiz also installs and updates <a href="https://batchrouter.github.io/ExeWiz/">ExeWiz</a>, which it needs to open the apps.</p>
-      <label class="library-search" hidden>Search apps <input type="search"></label>
+      <p>Open a downloaded .ewz file with ExeWiz. Choose <strong>Install options</strong> for packages by system in StartWiz or <strong>All files</strong> for the full release and checksums.</p>
+      <label class="library-search" hidden>Search the library <input type="search" placeholder="App, version or system"></label>
       <!-- library -->
       <!-- /library -->
+      <div class="library-resources">
+        <h3>Developer resources and test builds</h3>
+        <ul class="library">
+          <li class="feature-card"><div>
+            <h4>BuildWiz</h4>
+            <p>Build and publish apps with shared GitHub Actions workflows.</p>
+            <p class="library-facts">Version 1.8.0 · Source ZIP</p>
+            <p class="library-downloads"><a href="https://github.com/BatchRouter/BuildWiz/releases/download/v1.8.0/BuildWiz-1.8.0.zip">Download ZIP</a><a href="https://batchrouter.github.io/StartWiz/#product-buildwiz">Build guide</a><a href="https://github.com/BatchRouter/BuildWiz/releases/tag/v1.8.0">All files</a></p>
+          </div></li>
+          <li class="feature-card"><div>
+            <h4>LoginWiz</h4>
+            <p>Test the sign-in preview only in a disposable virtual machine. Take a snapshot first and keep the existing sign-in method available.</p>
+            <p class="library-facts">Preview 0.1.0 · Windows x64 and Linux x64</p>
+            <p class="library-downloads"><a href="https://batchrouter.github.io/StartWiz/#product-loginwiz">Testing guide</a><a href="https://github.com/BatchRouter/LoginWiz/releases/tag/v0.1.0">Release notes</a></p>
+          </div></li>
+        </ul>
+      </div>
       <p class="library-none" role="status" hidden>Nothing matches.</p>
       <p><a href="library/index.json">The list as a file</a> · <a href="https://github.com/BatchRouter/StoreWiz/blob/main/docs/add-an-app.md">Add an app</a></p>
     </section>
@@ -96,8 +114,8 @@
       <h3>Installers and portable files</h3>
       <ul class="next-grid">
         <li class="feature-card"><strong>Windows</strong><p>x64: <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-windows-x64-setup.exe">Setup</a> or <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-windows-x64.zip">ZIP</a></p><p>ARM64: <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-windows-arm64-setup.exe">Setup</a> or <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-windows-arm64.zip">ZIP</a></p></li>
-        <li class="feature-card"><strong>macOS 11 or later</strong><p><a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-macos-universal.dmg">Disk image</a> or <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-macos-universal.pkg">package</a> for Apple silicon and Intel</p></li>
-        <li class="feature-card"><strong>Linux</strong><p>x64: <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-x64.deb">DEB</a>, <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-x64.rpm">RPM</a> or <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-x64.AppImage">AppImage</a></p><p>ARM64: <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-arm64.deb">DEB</a>, <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-arm64.rpm">RPM</a> or <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-arm64.AppImage">AppImage</a></p></li>
+        <li class="feature-card"><strong>macOS 11 or later</strong><p><a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-macos-universal.dmg">Disk image</a> or <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-macos-universal.pkg">package</a> for Apple silicon and Intel</p><p>Archives for <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-macos-apple-silicon.tar.gz">Apple silicon</a> or <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-macos-intel.tar.gz">Intel</a></p></li>
+        <li class="feature-card"><strong>Linux</strong><p>x64: <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-x64.deb">DEB</a>, <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-x64.rpm">RPM</a>, <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-x64.AppImage">AppImage</a> or <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-x64.tar.gz">tar.gz</a></p><p>ARM64: <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-arm64.deb">DEB</a>, <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-arm64.rpm">RPM</a>, <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-arm64.AppImage">AppImage</a> or <a href="https://github.com/BatchRouter/StoreWiz/releases/latest/download/storewiz-linux-arm64.tar.gz">tar.gz</a></p></li>
       </ul>
       <p>The files are not signed by Microsoft or Apple, so Windows and macOS may warn when you open them.</p>
     </section>

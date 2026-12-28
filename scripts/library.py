@@ -349,16 +349,52 @@ def computers(app):
         for chips, names in groups.items())
 
 
+# The product sections on StartWiz have permanent links. Older apps use short names.
+STARTWIZ = "https://batchrouter.github.io/StartWiz/"
+PREVIEWS = {"com.batchrouter." + slug for slug in ("filewiz", "keywiz", "shellwiz")}
+SECTIONS = {
+    "apiwiz": "api", "benchwiz": "bench", "bootwiz": "boot", "copywiz": "copy",
+    "diskwiz": "disk", "exewiz": "exe", "grepwiz": "grep", "hashwiz": "hash",
+    "mcpwiz": "mcp", "searchwiz": "search", "sortwiz": "sort", "spacewiz": "space",
+    "storewiz": "store", "taskwiz": "task", "termwiz": "term", "watchwiz": "watch",
+    "zipwiz": "zip",
+}
+
+
+def downloads(app):
+    """Offer the exact packages in the feed and the other formats for that release."""
+    links = []
+    packages = app["packages"]
+    for package in packages:
+        label = "Download .ewz"
+        if len(packages) > 1:
+            label += " for " + computers({"packages": [package]})
+        links.append((label, package["url"]))
+    if app["id"].startswith("com.batchrouter."):
+        slug = app["id"].removeprefix("com.batchrouter.")
+        if slug == "startwiz.setup":
+            links.append(("Setup options", STARTWIZ + "#installer"))
+        else:
+            links.append(("Install options", STARTWIZ + "#product-" + SECTIONS.get(slug, slug)))
+        # Use the same repository and exact tag as the package, including previews.
+        repo, marker, asset = packages[0]["url"].partition("/releases/download/")
+        if marker and repo.startswith("https://github.com/BatchRouter/"):
+            links.append(("All files", repo + "/releases/tag/" + asset.split("/")[0]))
+    return "".join(f'<a href="{html.escape(url)}">{html.escape(label)}</a>' for label, url in links)
+
+
 def app_list(index):
     escape = html.escape
     rows = []
     for app in index["apps"]:
+        channel = "Preview" if app["id"] in PREVIEWS else "Version"
         rows.append(
             f'<li class="feature-card"><img src="library/{escape(app["icon"]["path"])}" alt="" '
             f'width="48" height="48" loading="lazy"><div><h3>{escape(app["name"])}</h3>'
             f'<p>{escape(app["summary"])}</p>'
-            f'<p class="library-facts">Version {escape(app["version"])} from '
+            f'<p class="library-facts">{channel} {escape(app["version"])} from '
             f'{escape(app["publisher"])}, {escape(app["license"])}<br>{escape(computers(app))}</p>'
+            f'<p class="library-downloads">{downloads(app)}</p>'
             f'<p class="library-facts"><a href="{escape(app["homepage"])}">Web page</a> · '
             f'<a href="{escape(app["source"])}">Source code</a></p></div></li>')
     return ('<ul class="library">\n' + "\n".join(rows) + "\n</ul>\n"

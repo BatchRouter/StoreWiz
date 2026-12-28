@@ -1,0 +1,31 @@
+{
+  "id": "com.batchrouter.corewiz",
+  "name": "CoreWiz",
+  "summary": "Read the Rust source for wiz-mounts offline and save the crate.",
+  "description": "The CoreWiz package opens in a browser. Browse the Rust code that reads mounted filesystems and save the source crate for your own projects. Visit the CoreWiz website for workspace setup instructions.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/CoreWiz/",
+  "source": "https://github.com/BatchRouter/CoreWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "developer"
+  ],
+  "version": "0.4.0",
+  "released": "2026-12-28",
+  "packages": [
+    {
+      "targets": [
+        "any"
+      ],
+      "url": "https://github.com/BatchRouter/CoreWiz/releases/download/v0.4.0/CoreWiz-Setup.ewz",
+      "size": 17670,
+      "sha256": "91299b727cbc72f7cd5154510a94bd2b5e3045947de34e9e991fae2dd8705eba"
+    }
+  ],
+  "github": {
+    "repository": "BatchRouter/CoreWiz",
+    "files": [
+      "CoreWiz-Setup.ewz"
+    ]
+  }
+}
