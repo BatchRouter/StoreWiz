@@ -10,16 +10,16 @@
   "categories": [
     "developer"
   ],
-  "version": "0.2.3",
+  "version": "0.2.4",
   "released": "2026-12-28",
   "packages": [
     {
       "targets": [
         "any"
       ],
-      "url": "https://github.com/BatchRouter/DocWiz/releases/download/v0.2.3/DocWiz-Setup.ewz",
-      "size": 634676,
-      "sha256": "1ab1cce3e3a95a201046e6cc3a8ee17b3e60fe6d9d7f7cd80ca003187260b6e3"
+      "url": "https://github.com/BatchRouter/DocWiz/releases/download/v0.2.4/DocWiz-Setup.ewz",
+      "size": 634680,
+      "sha256": "c95b235e04890560e4a99620d381c2ff5d4fbcb9f5e04a2cb9d004cc02ba1191"
     }
   ],
   "github": {
