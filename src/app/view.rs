@@ -141,7 +141,14 @@ impl Store {
         if !self.batch.is_empty() {
             pages.push((Page::Queue, Icon::Extract, "Install queue".to_owned()));
         }
-        pages.push((Page::Installed, Icon::Check, "Installed".to_owned()));
+        let installed = if self.inventory_pending() && self.installed.is_empty() {
+            "Installed…".to_owned()
+        } else if self.inventory_ready() || !self.installed.is_empty() {
+            format!("Installed ({})", self.installed.len())
+        } else {
+            "Installed".to_owned()
+        };
+        pages.push((Page::Installed, Icon::Check, installed));
         pages.push((Page::Updates, Icon::Extract, updates));
         pages.push((Page::Libraries, Icon::List, "Libraries".to_owned()));
         egui::ScrollArea::vertical().show(ui, |ui| {

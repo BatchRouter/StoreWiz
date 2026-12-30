@@ -15,7 +15,9 @@ use std::sync::{Arc, atomic::Ordering, mpsc};
 use eframe::egui::{self, TextureHandle};
 
 use crate::exewiz::{Ewiz, Installed};
-use crate::jobs::{self, Action, Control, Fetched, Kept, Message, Sender, Stage, Task, Versions};
+use crate::jobs::{
+    self, Action, Control, Fetched, Job, Kept, Message, Sender, Stage, Task, Versions,
+};
 use crate::library::{self, App, Package};
 use crate::net::Failure;
 use crate::settings::{self, Folders, Origin, Origins, STANDARD_LIBRARY};
@@ -52,6 +54,8 @@ pub enum Dialog {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
     Busy,
+    /// There is no confirmed inventory to act on yet.
+    Checking,
     Update,
     Open,
     Install,
@@ -76,7 +80,7 @@ pub struct Store {
     find: fn() -> Option<Ewiz>,
     sender: Sender,
     events: mpsc::Receiver<Message>,
-    queue: mpsc::Sender<Task>,
+    queue: mpsc::Sender<Job>,
 
     pub addresses: Vec<String>,
     fetched: HashMap<String, Fetched>,
@@ -91,6 +95,7 @@ pub struct Store {
     set_up: bool,
     versions: Option<Versions>,
     pub installed: HashMap<String, Installed>,
+    scanning: bool,
     /// Which library each app came from.
     origins: Origins,
     list_problem: Option<String>,
@@ -156,6 +161,7 @@ impl Store {
             set_up: false,
             versions: None,
             installed: HashMap::new(),
+            scanning: false,
             origins,
             list_problem: None,
             kept: Vec::new(),
@@ -208,10 +214,22 @@ impl Store {
         });
     }
 
-    pub fn ask_installed(&self) {
-        let find = self.find;
-        self.sender
-            .spawn(move |sender| sender.post(jobs::installed(find())));
+    pub fn inventory_pending(&self) -> bool {
+        self.scanning
+    }
+
+    pub fn inventory_ready(&self) -> bool {
+        !self.scanning && self.engine == Engine::Here && self.list_problem.is_none()
+    }
+
+    fn ask_installed(&mut self) {
+        // Every queued change already ends with a fresh inventory.
+        if self.scanning || !self.tasks.is_empty() {
+            return;
+        }
+        self.scanning = self.queue.send(Job::Refresh).is_ok();
+        self.list_problem = (!self.scanning)
+            .then(|| "Could not check installed apps. Restart StoreWiz and try again.".into());
     }
 
     fn poll(&mut self, context: &egui::Context) {
@@ -235,7 +253,19 @@ impl Store {
                     });
                     self.icons.insert(sha256, texture);
                 }
-                Message::Installed(list, ewiz) => {
+                Message::Installed {
+                    list,
+                    ewiz,
+                    refresh,
+                } => {
+                    if self.scanning && !refresh {
+                        // A cancelled task was still in the worker's queue.
+                        // The refresh that follows it owns the next result.
+                        continue;
+                    }
+                    if refresh {
+                        self.scanning = false;
+                    }
                     self.engine = if ewiz.is_some() {
                         Engine::Here
                     } else {
@@ -253,6 +283,7 @@ impl Store {
                         }
                         Some(Err(problem)) => self.list_problem = Some(problem),
                         None => {
+                            self.list_problem = None;
                             self.installed.clear();
                             if !std::mem::replace(&mut self.set_up, true) {
                                 self.get_engine();
@@ -348,7 +379,7 @@ impl Store {
                 None => Some(app.from == STANDARD_LIBRARY && self.installed.contains_key(&app.id)),
             },
         );
-        if !self.picks.is_empty() {
+        if self.inventory_ready() && !self.picks.is_empty() {
             let picks = std::mem::take(&mut self.picks);
             self.picks = picks
                 .into_iter()
@@ -424,6 +455,13 @@ impl Store {
         if self.tasks.contains_key(id) {
             return State::Busy;
         }
+        if !self.inventory_ready() {
+            return if self.inventory_pending() && self.installed.contains_key(id) {
+                State::Open
+            } else {
+                State::Checking
+            };
+        }
         if id == setup::ID {
             return State::Update;
         }
@@ -474,6 +512,9 @@ impl Store {
     /// Newer programs that StoreWiz cannot put in place: their name, the newest
     /// version, the one that is here, and where to get it.
     pub fn elsewhere(&self) -> Vec<(&'static str, String, String, &'static str)> {
+        if !self.inventory_ready() {
+            return Vec::new();
+        }
         let engine = self.newer_engine(false).map(|versions| {
             let (newest, here) = (versions.newest.to_string(), versions.here.to_string());
             ("ExeWiz", newest, here, setup::PAGE)
@@ -487,6 +528,9 @@ impl Store {
     }
 
     pub fn updates(&self) -> Vec<String> {
+        if !self.inventory_ready() {
+            return Vec::new();
+        }
         let engine = self.newer_engine(true).map(|_| setup::ID.to_owned());
         let apps = self
             .apps
@@ -546,7 +590,7 @@ impl Store {
             State::Install => self.dialog = Some(Dialog::Install(id.to_owned())),
             State::Update => self.update(vec![id.to_owned()]),
             State::Open => self.open(id),
-            State::Busy | State::Old | State::Elsewhere => {}
+            State::Busy | State::Checking | State::Old | State::Elsewhere => {}
         }
     }
 
@@ -573,6 +617,9 @@ impl Store {
 
     /// Updates that have to remove the old copy are asked about first.
     pub fn update(&mut self, ids: Vec<String>) {
+        if !self.inventory_ready() {
+            return;
+        }
         if let [id] = ids.as_slice()
             && self.switches_library(id)
         {
@@ -588,18 +635,29 @@ impl Store {
 
     /// Carries out what the person agreed to.
     pub fn agree(&mut self, dialog: Dialog) {
+        if !self.inventory_ready() {
+            return;
+        }
         match dialog {
-            Dialog::Install(id) | Dialog::Switch(id) => self.install(&id),
+            Dialog::Install(id) if self.state(&id) == State::Install => self.install(&id),
+            Dialog::Switch(id)
+                if self.state(&id) == State::Update && self.switches_library(&id) =>
+            {
+                self.install(&id);
+            }
             Dialog::Batch(apps) => self.enqueue(&apps),
             Dialog::Update(ids) => {
                 for id in ids {
                     // This needs a question of its own.
-                    if !self.switches_library(&id) {
+                    if self.state(&id) == State::Update && !self.switches_library(&id) {
                         self.install(&id);
                     }
                 }
             }
-            Dialog::Remove(id) => self.start_task(&id, Action::Remove),
+            Dialog::Remove(id) if self.installed.contains_key(&id) => {
+                self.start_task(&id, Action::Remove);
+            }
+            Dialog::Install(_) | Dialog::Switch(_) | Dialog::Remove(_) => {}
         }
     }
 
@@ -630,7 +688,8 @@ impl Store {
     }
 
     fn start_task(&mut self, id: &str, action: Action) {
-        if self.tasks.contains_key(id) {
+        let setup = matches!(action, Action::Engine) && self.engine == Engine::Missing;
+        if self.tasks.contains_key(id) || !(setup || self.inventory_ready()) {
             return;
         }
         self.errors.remove(id);
@@ -640,7 +699,7 @@ impl Store {
             action: action.clone(),
             control: control.clone(),
         };
-        if self.queue.send(task).is_ok() {
+        if self.queue.send(Job::Change(Box::new(task))).is_ok() {
             self.picks.remove(id);
             self.tasks.insert(id.to_owned(), (action, control));
         }

@@ -11,6 +11,11 @@ pub(crate) fn fake(folder: &Path) -> Ewiz {
     let script = r#"#!/bin/sh
 state="${0%/*}/state"
 echo "$*" >>"$state/../calls"
+describe() {
+  read -r id version signer <"$1" || exit 1
+  [ -n "$signer" ] && signer="\"$signer\"" || signer=null
+  printf '{"id":"%s","name":"%s","version":"%s","signer":%s,"digest":"%064d","extra":1}' "$id" "$id" "$version" "$signer" 0
+}
 case $1 in install|remove)
   if [ -f "$state/../busy" ]; then
     echo 'Error: Another ExeWiz operation is in progress. Try again shortly.' >&2; exit 1
@@ -18,18 +23,26 @@ case $1 in install|remove)
 esac
 case $1 in
 list)
+  if [ "$2" = "--inventory" ]; then
+    case "$INVENTORY_TEST" in
+      legacy|partial) echo "error: unexpected argument '--inventory' found" >&2; exit 2 ;;
+      error) echo "Error: Read failed" >&2; exit 2 ;;
+      broken) echo '[{}]'; exit 0 ;;
+    esac
+  elif [ "$INVENTORY_TEST" = partial ]; then
+    echo "Move this damaged file out of the library, then install a new copy." >&2
+    echo '[]'; exit 0
+  fi
   printf '['; comma=
   for f in "$state"/*.ewiz; do
     [ -f "$f" ] || continue
-    read -r id version signer <"$f"
-    [ -n "$signer" ] && signer="\"$signer\"" || signer=null
-    printf '%s{"info":{"id":"%s","name":"%s","version":"%s","signer":%s,"extra":1},"path":"%s","installed":true}' "$comma" "$id" "$id" "$version" "$signer" "$f"
+    printf '%s{"info":' "$comma"
+    describe "$f"
+    printf ',"path":"%s","installed":true}' "$f"
     comma=,
   done
   echo ']' ;;
-inspect)
-  read -r id version signer <"$2" || exit 1
-  printf '{"id":"%s","version":"%s"}\n' "$id" "$version" ;;
+inspect) describe "$2" ;;
 install)
   case $2 in *.ewz|*.ewiz) ;; *) echo 'Error: Choose an .ewz or .ewiz file' >&2; exit 1 ;; esac
   read -r id version signer <"$2"
@@ -52,6 +65,34 @@ esac
     Ewiz {
         program,
         env: Vec::new(),
+    }
+}
+
+#[test]
+fn inventory_only_retries_an_unknown_option() {
+    for (mode, fallback, success) in [
+        ("supported", false, true),
+        ("legacy", true, true),
+        ("partial", true, false),
+        ("error", false, false),
+        ("broken", false, false),
+    ] {
+        let folder = tempfile::tempdir().unwrap();
+        let mut ewiz = fake(folder.path());
+        ewiz.env.push(("INVENTORY_TEST".into(), mode.into()));
+        fs::write(folder.path().join("state/a.ewiz"), "org.example.a 1.0.0\n").unwrap();
+        let result = ewiz.inventory();
+        assert_eq!(result.is_ok(), success, "{mode}: {result:?}");
+        if let Ok(apps) = result {
+            assert_eq!(apps[0].info.id, "org.example.a");
+        }
+        let calls = fs::read_to_string(folder.path().join("calls")).unwrap();
+        let expected = if fallback {
+            "list --inventory\nlist\n"
+        } else {
+            "list --inventory\n"
+        };
+        assert_eq!(calls, expected, "{mode}");
     }
 }
 
@@ -158,6 +199,10 @@ fn the_real_ewiz_answers_as_expected() {
     assert_eq!(ewiz.inspect(&new).unwrap().version, "1.1.0");
     ewiz.install(&old).unwrap();
     assert_eq!(ewiz.list().unwrap()[0].info.version, "1.0.0");
+    assert_eq!(
+        ewiz.inventory().unwrap()[0].info,
+        ewiz.list().unwrap()[0].info
+    );
     let refused = ewiz.install(&new).unwrap_err();
     assert!(refused_replacement(&refused), "{refused}");
     ewiz.remove("org.example.probe").unwrap();

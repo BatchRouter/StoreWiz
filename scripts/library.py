@@ -47,8 +47,8 @@ MAX_PACKAGE = 4 * 1024**3
 MAX_INDEX = 4 * 1024 * 1024
 
 # The ExeWiz kit that reads the packages, pinned by the release's digest.
-EXEWIZ_URL = "https://github.com/BatchRouter/ExeWiz/releases/download/v0.5.5/ExeWiz-0.5.5-linux-x64.tar.gz"
-EXEWIZ_SHA256 = "dd6481373c80212c4dd71d9e429d52c2850957ed2e29b8c7647821156e3118cc"
+EXEWIZ_URL = "https://github.com/BatchRouter/ExeWiz/releases/download/v0.5.6/ExeWiz-0.5.6-linux-x64.tar.gz"
+EXEWIZ_SHA256 = "2acef020f51abb5a0d1a8ebc01cbd7cf33f95105c5a07f0a6bafe7359e0ab176"
 
 # The pattern that semver.org publishes.
 SEMVER = re.compile(

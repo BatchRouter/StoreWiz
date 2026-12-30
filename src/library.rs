@@ -360,7 +360,7 @@ fn line(text: &str, max: usize) -> bool {
     !text.trim().is_empty() && text.chars().count() <= max && !text.chars().any(hidden)
 }
 
-fn hex64(text: &str) -> bool {
+pub(crate) fn hex64(text: &str) -> bool {
     text.len() == 64
         && text
             .bytes()
