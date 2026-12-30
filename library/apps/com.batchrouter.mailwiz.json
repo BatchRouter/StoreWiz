@@ -1,0 +1,38 @@
+{
+  "id": "com.batchrouter.mailwiz",
+  "name": "MailWiz",
+  "summary": "Read email and plan your calendar in the MailWiz preview.",
+  "description": "Open saved mail offline, search local messages and plan your day. Connect multiple accounts and review calendar invitations. This preview keeps sign-in in memory by default. Browser sign-in may require a desktop app registration. See the account guide before using your mailbox.",
+  "publisher": "BatchRouter",
+  "homepage": "https://batchrouter.github.io/MailWiz/",
+  "source": "https://github.com/BatchRouter/MailWiz",
+  "license": "Apache-2.0",
+  "categories": [
+    "work",
+    "internet"
+  ],
+  "version": "0.2.1",
+  "released": "2026-12-30",
+  "packages": [
+    {
+      "targets": [
+        "linux-arm64",
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "windows-arm64",
+        "windows-x64"
+      ],
+      "url": "https://github.com/BatchRouter/MailWiz/releases/download/v0.2.1/MailWiz-Setup.ewz",
+      "size": 56081241,
+      "sha256": "22ce13a5b2054c45b031033b82f2ee0af015f5f340141f43d636b72d7aab58bb"
+    }
+  ],
+  "github": {
+    "repository": "BatchRouter/MailWiz",
+    "files": [
+      "MailWiz-Setup.ewz"
+    ],
+    "prereleases": true
+  }
+}
