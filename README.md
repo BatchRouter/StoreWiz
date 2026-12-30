@@ -80,6 +80,8 @@ ExeWiz does not replace an installed unsigned copy with another one. For unsigne
 
 StoreWiz updates the ExeWiz it set up. If yours came from a Linux package, StoreWiz tells you about a new version and leaves it alone. The same goes for StoreWiz itself, unless you installed it with ExeWiz.
 
+Starting with StoreWiz 0.2.2, an ExeWiz update needs one stable installer for your system in the release checksum list. If StoreWiz cannot identify one, it leaves the existing copy in place. Check the [ExeWiz release](https://github.com/BatchRouter/ExeWiz/releases/latest) and retry later. Changes to build metadata alone do not count as an update.
+
 ### Other libraries
 
 A library is one `index.json` file on a web server. Open Libraries, paste the https address and choose Add. When two libraries list the same app, the one higher in the list counts. Add only libraries you trust, because their keeper chooses what you are offered.

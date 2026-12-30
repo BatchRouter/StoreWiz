@@ -369,6 +369,21 @@ fn words_for_progress() {
 }
 
 #[test]
+fn engine_updates_ignore_build_metadata() {
+    let folder = tempfile::tempdir().unwrap();
+    let (_, mut store) = store(folder.path());
+    store.versions = Some(Versions {
+        here: "1.0.0+build.1".parse().unwrap(),
+        newest: "1.0.0+build.2".parse().unwrap(),
+        replaceable: true,
+    });
+    assert!(store.newer_engine(true).is_none());
+    store.versions.as_mut().unwrap().newest = "1.0.1".parse().unwrap();
+    assert!(store.newer_engine(true).is_some());
+    assert!(store.newer_engine(false).is_none());
+}
+
+#[test]
 fn storewiz_does_not_offer_itself() {
     let folder = tempfile::tempdir().unwrap();
     let (context, mut store) = store(folder.path());

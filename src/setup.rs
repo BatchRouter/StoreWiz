@@ -44,7 +44,7 @@ pub fn newest(
     let url = format!("{releases}/latest/download/SHA256SUMS");
     let list = net::fetch(&url, local, MAX_LIST, cancel)?;
     find(&String::from_utf8_lossy(&list), target)
-        .ok_or_else(|| "There is no ExeWiz for this computer.".into())
+        .ok_or_else(|| "Could not identify one stable ExeWiz download for this computer.".into())
 }
 
 fn find(list: &str, target: &str) -> Option<Release> {
@@ -54,22 +54,34 @@ fn find(list: &str, target: &str) -> Option<Release> {
         _ => ".tar.gz",
     };
     let ending = format!("-{target}{ending}");
-    list.lines().find_map(|line| {
+    let mut candidates = list.lines().filter_map(|line| {
         let (sha256, file) = line.split_once(char::is_whitespace)?;
         let file = file.trim_start().trim_start_matches('*');
         let version = file.strip_prefix("ExeWiz-")?.strip_suffix(&ending)?;
         let right = sha256.len() == 64 && sha256.bytes().all(|byte| byte.is_ascii_hexdigit());
-        right.then_some(Release {
-            version: Version::parse(version).ok()?,
+        let version = Version::parse(version).ok()?;
+        (right && version.pre.is_empty()).then_some(Release {
+            version,
             file: file.to_owned(),
             sha256: sha256.to_ascii_lowercase(),
         })
-    })
+    });
+    // A stable release has exactly one installer per target. Never choose by line order.
+    let release = candidates.next()?;
+    candidates.next().is_none().then_some(release)
 }
 
-/// Downloads the newest ExeWiz, checks it and puts it in place.
-pub fn run(releases: &str, cache: &Path, local: bool, control: &Control) -> Result<(), Failure> {
-    let home = home().ok_or("Could not find your home folder.")?;
+/// Returns false when the installed version is already current.
+pub fn run(
+    releases: &str,
+    cache: &Path,
+    local: bool,
+    control: &Control,
+    installed: Option<&Ewiz>,
+) -> Result<bool, Failure> {
+    if installed.is_some_and(|ewiz| !replaceable(ewiz)) {
+        return Err("Update this copy of ExeWiz with its original installer.".into());
+    }
     control.done.store(0, Ordering::Relaxed);
     control.set(Stage::Downloading);
     let release = newest(
@@ -78,6 +90,16 @@ pub fn run(releases: &str, cache: &Path, local: bool, control: &Control) -> Resu
         local,
         &control.cancel,
     )?;
+    // Both the window and installer use the same release for comparison and download.
+    if let Some(ewiz) = installed {
+        let here = ewiz
+            .version()
+            .ok_or("Could not check the installed ExeWiz version.")?;
+        if !release.version.cmp_precedence(&here).is_gt() {
+            return Ok(false);
+        }
+    }
+    let home = home().ok_or("Could not find your home folder.")?;
     let folder = cache
         .join("downloads")
         .join(format!("exewiz-{}", std::process::id()));
@@ -88,7 +110,7 @@ pub fn run(releases: &str, cache: &Path, local: bool, control: &Control) -> Resu
         os::place(&file, &folder, &home).map_err(Failure::Message)
     });
     let _ = std::fs::remove_dir_all(&folder);
-    outcome
+    outcome.map(|()| true)
 }
 
 fn fetch(
@@ -134,23 +156,21 @@ pub fn from_command_line(cache: &Path) -> Result<String, String> {
         Failure::Cancelled => "Stopped.".to_owned(),
         Failure::Message(message) => message,
     };
-    if let Some(ewiz) = crate::exewiz::find() {
-        let here = ewiz.version();
-        if !replaceable(&ewiz) {
-            return Ok("ExeWiz is already installed.".to_owned());
-        }
-        let newest = newest(
-            RELEASES,
-            &crate::library::current_target(),
-            false,
-            &AtomicBool::new(false),
-        )
-        .map_err(message)?;
-        if here.is_some_and(|here| here >= newest.version) {
-            return Ok("The newest ExeWiz is already installed.".to_owned());
-        }
+    let installed = crate::exewiz::find();
+    if installed.as_ref().is_some_and(|ewiz| !replaceable(ewiz)) {
+        return Ok("ExeWiz is already installed.".to_owned());
     }
-    run(RELEASES, cache, false, &Control::default()).map_err(message)?;
+    if !run(
+        RELEASES,
+        cache,
+        false,
+        &Control::default(),
+        installed.as_ref(),
+    )
+    .map_err(message)?
+    {
+        return Ok("The newest ExeWiz is already installed.".to_owned());
+    }
     let version = crate::exewiz::find()
         .and_then(|ewiz| ewiz.version())
         .ok_or("ExeWiz was installed but does not start.")?;
@@ -193,3 +213,25 @@ fn swap(new: &Path, place: &Path) -> std::io::Result<()> {
 
 #[cfg(all(test, unix))]
 mod tests;
+
+#[cfg(test)]
+mod release_tests {
+    use super::*;
+
+    #[test]
+    fn stable_installer_must_be_unambiguous() {
+        let stable = format!("{}  ExeWiz-1.0.0-windows-x64-setup.exe", "f".repeat(64));
+        let preview = stable.replace("1.0.0", "1.1.0-rc.3");
+        let target = "windows-x64";
+        assert_eq!(find(&preview, target), None);
+        assert_eq!(find(&format!("{stable}\n{stable}"), target), None);
+        let newer = stable.replace("1.0.0", "1.1.0");
+        assert_eq!(find(&format!("{stable}\n{newer}"), target), None);
+        for list in [
+            format!("{preview}\n{stable}"),
+            format!("{stable}\n{preview}"),
+        ] {
+            assert_eq!(find(&list, target).unwrap().version, Version::new(1, 0, 0));
+        }
+    }
+}

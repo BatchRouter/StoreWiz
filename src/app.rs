@@ -500,7 +500,8 @@ impl Store {
     /// A newer ExeWiz that StoreWiz can or cannot put in place.
     fn newer_engine(&self, replaceable: bool) -> Option<&Versions> {
         self.versions.as_ref().filter(|versions| {
-            versions.newest > versions.here && versions.replaceable == replaceable
+            versions.newest.cmp_precedence(&versions.here).is_gt()
+                && versions.replaceable == replaceable
         })
     }
 

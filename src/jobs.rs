@@ -255,7 +255,9 @@ pub fn perform(task: &Task, ewiz: Option<&Ewiz>, cache: &Path, local: bool) -> R
     }
     let missing = || Failure::from("ExeWiz is missing. Install ExeWiz and try again.");
     let (package, version, replace) = match &task.action {
-        Action::Engine => return setup::run(setup::RELEASES, cache, local, control),
+        Action::Engine => {
+            return setup::run(setup::RELEASES, cache, local, control, ewiz).map(|_| ());
+        }
         Action::Remove => {
             control.set(Stage::Removing);
             let ewiz = ewiz.ok_or_else(missing)?;
