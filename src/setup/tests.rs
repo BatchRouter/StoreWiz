@@ -66,7 +66,7 @@ fn cancel_works_while_the_list_is_read() {
             std::thread::sleep(std::time::Duration::from_secs(3));
             drop(connection);
         });
-        let result = run(&base, folder.path(), true, &control);
+        let result = run(&base, folder.path(), true, &control, None);
         (result, started.elapsed())
     });
     assert_eq!(result.0, Err(Failure::Cancelled));
