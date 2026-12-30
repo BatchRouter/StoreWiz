@@ -355,13 +355,14 @@ def computers(app):
         for chips, names in groups.items())
 
 
-# The product sections on StartWiz have permanent links. Older apps use short names.
+# Use the permanent product IDs from StartWiz, including shortened IDs.
 STARTWIZ = "https://batchrouter.github.io/StartWiz/"
-PREVIEWS = {"com.batchrouter." + slug for slug in ("filewiz", "keywiz", "shellwiz")}
+PREVIEWS = {"com.batchrouter." + slug for slug in ("filewiz", "keywiz", "mailwiz", "shellwiz")}
 SECTIONS = {
     "apiwiz": "api", "benchwiz": "bench", "bootwiz": "boot", "copywiz": "copy",
     "diskwiz": "disk", "exewiz": "exe", "grepwiz": "grep", "hashwiz": "hash",
-    "mcpwiz": "mcp", "notewiz": "note", "searchwiz": "search", "sortwiz": "sort", "spacewiz": "space",
+    "mailwiz": "mail", "mcpwiz": "mcp", "notewiz": "note", "searchwiz": "search",
+    "sortwiz": "sort", "spacewiz": "space",
     "storewiz": "store", "taskwiz": "task", "termwiz": "term", "watchwiz": "watch",
     "zipwiz": "zip",
 }
