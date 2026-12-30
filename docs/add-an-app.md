@@ -96,6 +96,7 @@ To take back a version of a BatchRouter app, remove `github` from its entry and 
 * The name and icon do not imitate another program or company.
 * The description says plainly what the program does.
 * The license is the one the source shows.
+* For a Wiz app, follow **Install options** to its card on StartWiz. If the card uses a short ID such as `product-mail` for MailWiz, add the matching slug to `SECTIONS` in `scripts/library.py`. Check the preview label in `PREVIEWS` separately from the release selection rules.
 
 ## What the checks prove
 

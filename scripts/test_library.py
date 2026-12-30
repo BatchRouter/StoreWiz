@@ -180,6 +180,18 @@ class Library(unittest.TestCase):
         self.assertIn("FileWiz/releases/tag/v1.0.0", links)
         self.assertNotIn("/latest", links)
 
+    def test_install_options_and_channel_for_mail_and_notes(self):
+        for name, section, channel in [
+                ("MailWiz", "mail", "Preview"),
+                ("NoteWiz", "note", "Version")]:
+            with self.subTest(name=name):
+                source = f"https://github.com/BatchRouter/{name}"
+                app = entry(id="com.batchrouter." + name.lower(), source=source)
+                app["packages"][0]["url"] = f"{source}/releases/download/v1.0.0/{name}-Setup.ewz"
+                self.assertIn(f'href="{library.STARTWIZ}#product-{section}"', library.downloads(app))
+                self.assertIn(f'href="{source}/releases/tag/v1.0.0">{channel} 1.0.0</a>',
+                              library.version_link(app))
+
     def test_downloads_name_separate_targets_and_escape_links(self):
         packages = [
             {"targets": ["windows-x64"], "url": "https://example.org/a.ewz?x=3&y=4"},
