@@ -77,7 +77,7 @@ impl Store {
                         self.go(Page::Discover);
                     }
                 });
-            } else if all.len() > 1 {
+            } else if all.len() > 1 && self.inventory_ready() {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui
                         .add(Button::primary(Icon::Extract, "Update all"))
@@ -95,7 +95,7 @@ impl Store {
             .auto_shrink([false, true])
             .max_height(room)
             .min_scrolled_height(room)
-            .show(ui, |ui| self.notes(ui));
+            .show(ui, |ui| self.notes(ui, rows.is_empty()));
         ui.add_space(4.0);
         if rows.is_empty() {
             self.empty(ui);
@@ -122,8 +122,18 @@ impl Store {
     }
 
     /// What is wrong or still coming.
-    fn notes(&mut self, ui: &mut Ui) {
-        if !self.loading.is_empty() && !self.apps.is_empty() {
+    fn notes(&mut self, ui: &mut Ui, empty: bool) {
+        if self.inventory_pending() {
+            if !(empty
+                && self.query.trim().is_empty()
+                && matches!(self.page, Page::Installed | Page::Updates))
+            {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Spinner::new().size(14.0));
+                    ui.label(parts::muted(ui, "Checking installed apps…"));
+                });
+            }
+        } else if !self.loading.is_empty() && !self.apps.is_empty() {
             ui.label(parts::muted(ui, "Refreshing the list."));
         }
         let mut seen = Vec::new();
@@ -135,10 +145,14 @@ impl Store {
                 Notice::warning(note).show(ui);
             }
         }
-        if let Some(problem) = &self.list_problem {
-            Notice::warning(problem).show(ui);
+        if let Some(problem) = &self.list_problem
+            && Notice::warning(problem).action("Retry").show(ui) == Some(NoticeAnswer::Action)
+        {
+            self.ask_installed();
         }
-        self.put_back(ui);
+        if self.inventory_ready() {
+            self.put_back(ui);
+        }
         if self.page == Page::Queue {
             let total = self.batch.len();
             let pending = self
@@ -207,8 +221,25 @@ impl Store {
     }
 
     fn empty(&self, ui: &mut Ui) {
-        let loading = !self.loading.is_empty();
-        let (icon, title, text) = if !self.query.trim().is_empty() {
+        let inventory_page =
+            self.query.trim().is_empty() && matches!(self.page, Page::Installed | Page::Updates);
+        let waiting = inventory_page && self.inventory_pending();
+        let loading = !self.loading.is_empty() && self.page != Page::Installed;
+        let (icon, title, text) = if waiting {
+            (
+                Icon::Check,
+                "Checking installed apps…",
+                "ExeWiz is verifying your packages. You can browse while it works.",
+            )
+        } else if inventory_page && !self.inventory_ready() {
+            (
+                Icon::Refresh,
+                "Couldn’t check installed apps",
+                "Retry the check to see your apps and updates.",
+            )
+        } else if loading && self.query.trim().is_empty() && self.page == Page::Updates {
+            (Icon::Refresh, "Checking for updates…", "")
+        } else if !self.query.trim().is_empty() {
             (
                 Icon::Search,
                 "Nothing matches.",
@@ -216,7 +247,7 @@ impl Store {
             )
         } else {
             let title = match self.page {
-                Page::Installed => "Apps you install show up here.",
+                Page::Installed => "No apps installed through ExeWiz.",
                 Page::Updates if !self.elsewhere().is_empty() => "No updates for your apps.",
                 Page::Updates => "Everything is up to date.",
                 _ if loading => "Getting the list of apps.",
@@ -230,7 +261,7 @@ impl Store {
             (Icon::Grid, title, text)
         };
         let mut empty = Empty::new(icon, title, text);
-        if loading {
+        if loading || waiting {
             empty = empty.loading();
         }
         empty.show(ui);
@@ -326,8 +357,15 @@ impl Store {
         words.style_mut().interaction.selectable_labels = false;
         let mut title = text;
         if let Some(app) = self.app(id) {
-            let mut meta = format!("v{}", app.version);
-            if let Some(stars) = app.stars {
+            let installed = self.installed.get(id);
+            let mut meta = if let Some(copy) = installed {
+                format!("Installed v{}", copy.info.version)
+            } else {
+                format!("v{}", app.version)
+            };
+            if let Some(stars) = app.stars
+                && installed.is_none()
+            {
                 let stars = format!("{stars} {}", if stars == 1 { "star" } else { "stars" });
                 meta = if text.width() < 210.0 {
                     stars
@@ -342,7 +380,12 @@ impl Store {
             if text.width() >= line.size().x + 80.0 {
                 let top = pos2(text.right() - line.size().x, text.top() + 1.0);
                 title.max.x = top.x - 8.0;
-                ui.painter().galley(top, line, palette.muted);
+                let color = if installed.is_some() && self.inventory_ready() {
+                    palette.accent
+                } else {
+                    palette.muted
+                };
+                ui.painter().galley(top, line, color);
             }
         }
         let mut heading = words.new_child(UiBuilder::new().max_rect(title));
@@ -413,6 +456,15 @@ impl Store {
     pub(super) fn action(&mut self, ui: &mut Ui, id: &str, large: bool) {
         let name = self.name(id);
         let (button, label) = match self.state(id) {
+            State::Checking => {
+                let text = if self.inventory_pending() {
+                    "Checking…"
+                } else {
+                    "Check failed"
+                };
+                ui.label(parts::muted(ui, text));
+                return;
+            }
             State::Busy => {
                 let cancellable = self.tasks.get(id).is_some_and(|(_, control)| {
                     use crate::jobs::Stage;

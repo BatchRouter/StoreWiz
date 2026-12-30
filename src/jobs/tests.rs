@@ -42,6 +42,10 @@ struct Setup {
 }
 
 impl Setup {
+    fn kept(&self, cache: &Path) -> Vec<Kept> {
+        kept_versions(&self.ewiz, cache, &self.ewiz.list().unwrap())
+    }
+
     fn new() -> Self {
         let folder = tempfile::tempdir().unwrap();
         let web = folder.path().join("web");
@@ -169,6 +173,63 @@ fn an_unsigned_copy_is_replaced_and_put_back_when_that_fails() {
 }
 
 #[test]
+fn a_stale_inventory_cannot_remove_a_different_copy() {
+    let setup = Setup::new();
+    let first = setup.package("a.ewz", "org.example.a 1.0.0\n");
+    setup.run(first, "1.0.0", None).unwrap();
+    let old = setup.ewiz.inventory().unwrap().remove(0);
+    let next = setup.package("b.ewz", "org.example.a 1.1.0\n");
+    let mut stale = old.clone();
+    stale.info.digest = "a".repeat(64);
+    assert!(said(setup.run(next.clone(), "1.1.0", Some(stale))).contains("copy changed"));
+
+    // The real copy was replaced by a signed build after the window opened.
+    let signed = format!("org.example.a 1.0.0 {}\n", "a".repeat(64));
+    std::fs::write(&old.path, &signed).unwrap();
+    assert!(said(setup.run(next, "1.1.0", Some(old.clone()))).contains("copy changed"));
+    assert_eq!(std::fs::read_to_string(&old.path).unwrap(), signed);
+    let calls = std::fs::read_to_string(setup.folder.path().join("calls")).unwrap();
+    assert!(!calls.lines().any(|line| line.starts_with("remove ")));
+    assert!(setup.downloads().is_empty());
+}
+
+#[test]
+fn inventory_cannot_discard_the_only_recovery_copy() {
+    let setup = Setup::new();
+    let cache = setup.folder.path().join("cache");
+    let first = setup.package("a.ewz", "org.example.a 1.1.0\n");
+    setup.run(first, "1.1.0", None).unwrap();
+    let snapshot = setup.ewiz.inventory().unwrap();
+    let backup = cache.join("downloads/previous-0-1.ewiz");
+    std::fs::write(&backup, "org.example.a 1.0.0\n").unwrap();
+    std::fs::remove_file(&snapshot[0].path).unwrap();
+    kept_versions(&setup.ewiz, &cache, &snapshot);
+    assert!(backup.exists());
+    std::fs::write(&snapshot[0].path, "org.example.a 1.0.0\n").unwrap();
+    kept_versions(&setup.ewiz, &cache, &snapshot);
+    assert!(backup.exists());
+}
+
+#[test]
+fn an_earlier_recovery_copy_is_never_overwritten() {
+    let setup = Setup::new();
+    let first = setup.package("a.ewz", "org.example.a 1.0.0\n");
+    setup.run(first, "1.0.0", None).unwrap();
+    let old = setup.ewiz.inventory().unwrap().remove(0);
+    let name = format!(
+        "previous-{}-{}.ewiz",
+        net::sha256(old.info.id.as_bytes()),
+        std::process::id()
+    );
+    let backup = setup.folder.path().join("cache/downloads").join(name);
+    std::fs::write(&backup, "earlier backup").unwrap();
+    let next = setup.package("b.ewz", "org.example.a 1.1.0\n");
+    assert!(said(setup.run(next, "1.1.0", Some(old))).contains("Could not keep"));
+    assert_eq!(std::fs::read_to_string(&backup).unwrap(), "earlier backup");
+    assert_eq!(setup.version().as_deref(), Some("1.0.0"));
+}
+
+#[test]
 fn the_old_version_is_kept_when_it_cannot_be_put_back() {
     let setup = Setup::new();
     let first = setup.package("a.ewz", "org.example.a 1.0.0\n");
@@ -186,16 +247,16 @@ fn the_old_version_is_kept_when_it_cannot_be_put_back() {
         "org.example.a 1.0.0\n"
     );
     // While the app is gone or still at that version, the file stays.
-    let offered = kept_versions(&setup.ewiz, &cache);
+    let offered = setup.kept(&cache);
     assert_eq!((offered.len(), &offered[0].path), (1, &kept));
     assert!(kept.exists());
     std::fs::remove_file(full).unwrap();
     setup.run(first, "1.0.0", None).unwrap();
-    assert!(kept_versions(&setup.ewiz, &cache).is_empty());
+    assert!(setup.kept(&cache).is_empty());
     assert!(kept.exists());
     setup.ewiz.remove("org.example.a").unwrap();
     setup.run(next, "1.1.0", None).unwrap();
-    assert!(kept_versions(&setup.ewiz, &cache).is_empty());
+    assert!(setup.kept(&cache).is_empty());
     assert!(!kept.exists());
 }
 
@@ -362,7 +423,7 @@ fn a_kept_version_is_put_back() {
     let kept = cache.join("downloads/previous-0-1.ewiz");
     std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
     std::fs::write(&kept, "org.example.a 1.0.0\n").unwrap();
-    let offered = kept_versions(&setup.ewiz, &cache).remove(0);
+    let offered = setup.kept(&cache).remove(0);
     assert_eq!(offered.info.version, "1.0.0");
     let task = Task {
         id: offered.info.id,

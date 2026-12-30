@@ -29,8 +29,7 @@ impl Store {
     /// or let a new install turn into an update that could remove a copy.
     pub(super) fn can_enqueue(&self, apps: &[App]) -> bool {
         !apps.is_empty()
-            && self.engine == super::Engine::Here
-            && self.list_problem.is_none()
+            && self.inventory_ready()
             && apps.iter().all(|app| {
                 self.picks.contains(&app.id)
                     && self.app(&app.id) == Some(app)
@@ -76,7 +75,10 @@ impl Store {
             ));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui
-                    .add(Button::primary(Icon::Extract, "Review installs"))
+                    .add_enabled(
+                        self.inventory_ready(),
+                        Button::primary(Icon::Extract, "Review installs"),
+                    )
                     .clicked()
                 {
                     self.review();

@@ -1,6 +1,7 @@
 //! Finding and calling ExeWiz's `ewiz` program. It keeps the installed apps;
 //! StoreWiz only asks it.
 
+use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
@@ -8,23 +9,60 @@ use std::process::{Output, Stdio};
 use serde::Deserialize;
 
 /// What `ewiz list` and `ewiz inspect` say about a package.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct Info {
     pub id: String,
-    #[serde(default)]
     pub name: String,
     pub version: String,
-    /// Set when the publisher signed the package.
-    #[serde(default)]
+    /// Only an explicit null means unsigned. A missing field is a bad reply.
+    #[serde(deserialize_with = "Deserialize::deserialize")]
     pub signer: Option<String>,
+    pub digest: String,
+}
+
+impl Info {
+    fn valid(&self) -> bool {
+        crate::library::valid_id(&self.id)
+            && !self.name.trim().is_empty()
+            && !self.name.chars().any(crate::library::hidden)
+            && semver::Version::parse(&self.version).is_ok()
+            && crate::library::hex64(&self.digest)
+            && self.signer.as_deref().is_none_or(crate::library::hex64)
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Installed {
     pub info: Info,
     pub path: PathBuf,
-    #[serde(default)]
     pub installed: bool,
+}
+
+/// A partial result could turn an existing installation into an Install button.
+/// Accept extra fields from other ExeWiz releases, but validate every record.
+fn parse_list(out: &[u8]) -> Result<Vec<Installed>, String> {
+    const ERROR: &str = "ExeWiz's list could not be read. Update ExeWiz.";
+    let apps: Vec<Installed> = serde_json::from_slice(out).map_err(|_| ERROR)?;
+    let mut ids = HashSet::new();
+    let mut paths = HashSet::new();
+    for app in &apps {
+        if !app.installed
+            || !app.info.valid()
+            || !app.path.is_absolute()
+            || !ids.insert(&app.info.id)
+            || !paths.insert(&app.path)
+        {
+            return Err(ERROR.into());
+        }
+    }
+    Ok(apps)
+}
+
+fn unsupported_inventory(code: Option<i32>, stderr: &[u8]) -> bool {
+    code == Some(2)
+        && String::from_utf8_lossy(stderr)
+            .lines()
+            .any(|line| line.contains("unexpected argument '--inventory'"))
 }
 
 #[derive(Clone, Debug)]
@@ -116,22 +154,45 @@ impl Ewiz {
         semver::Version::parse(out.split_whitespace().last()?).ok()
     }
 
-    /// The apps ExeWiz has installed for this account.
+    /// Full verification for the CLI and recovery decisions.
     pub fn list(&self) -> Result<Vec<Installed>, String> {
-        let out = self.ok(&["list".as_ref()])?;
-        let all: Vec<serde_json::Value> = serde_json::from_slice(&out)
-            .map_err(|_| "ExeWiz's list could not be read. Update ExeWiz.".to_owned())?;
-        Ok(all
-            .into_iter()
-            .filter_map(|value| serde_json::from_value::<Installed>(value).ok())
-            .filter(|app| app.installed)
-            .collect())
+        let output = self.run(&["list".as_ref()])?;
+        if !output.status.success() {
+            return Err(explain(&output.stderr));
+        }
+        // Legacy ExeWiz skips damaged files and reports them on stderr,
+        // even though the command exits successfully with a partial list.
+        if let Some(issue) = String::from_utf8_lossy(&output.stderr)
+            .lines()
+            .find(|line| {
+                line.starts_with("Move this damaged file out of the library")
+                    || line.starts_with("Move the unexpected package out of the library")
+            })
+        {
+            return Err(explain(issue.as_bytes()));
+        }
+        parse_list(&output.stdout)
+    }
+
+    /// For display only. Older ExeWiz releases reject the option in clap.
+    /// A scan or decoding failure must reach the window so it can offer Retry.
+    pub fn inventory(&self) -> Result<Vec<Installed>, String> {
+        let output = self.run(&["list".as_ref(), "--inventory".as_ref()])?;
+        if output.status.success() {
+            parse_list(&output.stdout)
+        } else if unsupported_inventory(output.status.code(), &output.stderr) {
+            self.list()
+        } else {
+            Err(explain(&output.stderr))
+        }
     }
 
     pub fn inspect(&self, package: &Path) -> Result<Info, String> {
         let out = self.ok(&["inspect".as_ref(), package.as_ref()])?;
         serde_json::from_slice(&out)
-            .map_err(|_| "ExeWiz could not describe this package. Update ExeWiz.".into())
+            .ok()
+            .filter(Info::valid)
+            .ok_or_else(|| "ExeWiz could not describe this package. Update ExeWiz.".into())
     }
 
     /// `--yes` is right here: the person asked for this install in StoreWiz.
@@ -184,3 +245,6 @@ fn explain(stderr: &[u8]) -> String {
 
 #[cfg(all(test, unix))]
 pub(crate) mod tests;
+
+#[cfg(test)]
+mod inventory_tests;

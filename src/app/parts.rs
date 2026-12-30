@@ -156,6 +156,7 @@ impl Store {
             Dialog::Remove(id) => (format!("Remove {}?", self.name(id)), "Remove", Icon::Trash),
         };
         let mut question = wiz_ui::Dialog::new(&title, "")
+            .ready(self.inventory_ready())
             .yes(yes)
             .icon(icon)
             .width(400.0);
@@ -170,6 +171,14 @@ impl Store {
                 ui.add(egui::Label::new(text).wrap());
                 ui.add_space(4.0);
             };
+            if !self.inventory_ready() {
+                if let Some(problem) = &self.list_problem {
+                    wiz_ui::Notice::warning(problem).show(ui);
+                } else {
+                    say(ui, "Checking installed apps…");
+                }
+                return;
+            }
             match &dialog {
                 Dialog::Install(id) => {
                     if let (Some(app), Some(package)) = (self.app(id), self.package(id)) {
@@ -189,9 +198,7 @@ impl Store {
                     }
                 }
                 Dialog::Batch(apps) => {
-                    if let Some(problem) = &self.list_problem {
-                        wiz_ui::Notice::warning(problem).show(ui);
-                    } else if !self.can_enqueue(apps) {
+                    if !self.can_enqueue(apps) {
                         wiz_ui::Notice::warning(
                             "The list changed. Cancel and review your selection again.",
                         )
