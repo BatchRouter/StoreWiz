@@ -37,7 +37,16 @@ fn store(folder: &std::path::Path) -> (egui::Context, Store) {
     );
     // Wait for the answer about ExeWiz, then pretend it is there.
     let first = store.events.recv().unwrap();
-    assert!(matches!(first, Message::Installed(None, None)));
+    assert!(matches!(
+        first,
+        Message::Installed {
+            list: None,
+            ewiz: None,
+            refresh: true
+        }
+    ));
+    assert!(store.inventory_pending());
+    store.scanning = false;
     store.engine = Engine::Here;
     // No test downloads the real ExeWiz or an icon.
     store.set_up = true;
@@ -71,10 +80,152 @@ fn came_from_it(store: &mut Store, apps: &[(&str, &str)]) {
 
 fn installed(id: &str, version: &str, signer: Option<&str>) -> (String, Installed) {
     let app = serde_json::json!({
-        "info": {"id": id, "name": id, "version": version, "signer": signer},
+        "info": {"id": id, "name": id, "version": version, "signer": signer, "digest": "0".repeat(64)},
         "path": "/nowhere", "installed": true
     });
     (id.to_owned(), serde_json::from_value(app).unwrap())
+}
+
+fn change(job: Job) -> Task {
+    let Job::Change(task) = job else {
+        panic!("expected a change, received a refresh")
+    };
+    *task
+}
+
+fn inventory(result: Result<Vec<Installed>, String>, refresh: bool) -> Message {
+    Message::Installed {
+        list: Some(result),
+        ewiz: Some(Ewiz {
+            program: "/nowhere/ewiz".into(),
+            env: Vec::new(),
+        }),
+        refresh,
+    }
+}
+
+#[test]
+fn inventory_must_succeed_before_showing_empty_or_offering_installs() {
+    let folder = tempfile::tempdir().unwrap();
+    let (context, mut store) = store(folder.path());
+    let (queue, waiting) = mpsc::channel();
+    store.queue = queue;
+    store.engine = Engine::Looking;
+    store.ask_installed();
+    store.ask_installed();
+    assert!(matches!(waiting.try_recv(), Ok(Job::Refresh)));
+    assert!(waiting.try_recv().is_err());
+    assert!(store.inventory_pending());
+    assert!(!store.inventory_ready());
+    let id = "org.example.a";
+    assert_eq!(store.state(id), State::Checking);
+    store.press(id);
+    assert!(store.dialog.is_none());
+    for page in [Page::Installed, Page::Updates] {
+        store.go(page);
+        let text = words(&context, &mut store);
+        assert!(text.contains("Checking installed apps"), "{text}");
+        assert!(!text.contains("No apps installed") && !text.contains("up to date"));
+    }
+    store
+        .sender
+        .post(inventory(Err("List failed.".into()), true));
+    store.poll(&context);
+    assert!(!store.inventory_pending() && !store.inventory_ready());
+    assert_eq!(store.state(id), State::Checking);
+    store.agree(Dialog::Install(id.into()));
+    assert!(waiting.try_recv().is_err());
+    let text = words(&context, &mut store);
+    assert!(
+        text.contains("List failed.") && text.contains("Retry"),
+        "{text}"
+    );
+    assert!(!text.contains("up to date"));
+
+    store.ask_installed();
+    assert!(store.list_problem.is_none());
+    assert!(matches!(waiting.try_recv(), Ok(Job::Refresh)));
+    store.sender.post(inventory(Ok(Vec::new()), true));
+    store.poll(&context);
+    assert!(store.inventory_ready());
+    assert_eq!(store.state(id), State::Install);
+    store.go(Page::Installed);
+    let text = words(&context, &mut store);
+    assert!(text.contains("No apps installed through ExeWiz."), "{text}");
+}
+
+#[test]
+fn refresh_preserves_rows_and_picks_but_blocks_changes_until_verified() {
+    let folder = tempfile::tempdir().unwrap();
+    let (context, mut store) = store(folder.path());
+    let (queue, waiting) = mpsc::channel();
+    store.queue = queue;
+    let id = "org.example.z";
+    let pick = "org.example.a";
+    store.installed = [installed(id, "1.0.0", None)].into();
+    store.picks.insert(pick.into());
+    store.review();
+    let batch = store.dialog.take().unwrap();
+    store.ask_installed();
+    assert!(matches!(waiting.try_recv(), Ok(Job::Refresh)));
+    store.join();
+    assert!(store.picks.contains(pick));
+    store.go(Page::Installed);
+    assert_eq!(store.rows(), [id]);
+    assert_eq!(store.state(id), State::Open);
+    assert_eq!(store.state(pick), State::Checking);
+    assert!(store.updates().is_empty());
+    store.update(vec![id.into()]);
+    assert!(store.dialog.is_none());
+    store.agree(batch);
+    store.agree(Dialog::Remove(id.into()));
+    store.start_task("org.example.gone", Action::Restore("saved.ewiz".into()));
+    assert!(waiting.try_recv().is_err());
+    store
+        .sender
+        .post(inventory(Err("Retry later.".into()), true));
+    store.poll(&context);
+    assert_eq!(store.rows(), [id]);
+    assert_eq!(store.state(id), State::Checking);
+    store.ask_installed();
+    assert!(matches!(waiting.try_recv(), Ok(Job::Refresh)));
+    let copy = installed(pick, "1.0.0", None).1;
+    store.sender.post(inventory(Ok(vec![copy]), true));
+    store.poll(&context);
+    assert_eq!(store.rows(), [pick]);
+    assert!(store.picks.is_empty());
+    assert_eq!(store.state(pick), State::Open);
+    assert_eq!(store.state(id), State::Install);
+}
+
+#[test]
+fn a_cancelled_task_cannot_finish_a_later_inventory_check() {
+    let folder = tempfile::tempdir().unwrap();
+    let (context, mut store) = store(folder.path());
+    let (queue, waiting) = mpsc::channel();
+    store.queue = queue;
+    let id = "org.example.a";
+    store.install(id);
+    let task = change(waiting.try_recv().unwrap());
+    store.ask_installed();
+    assert!(waiting.try_recv().is_err());
+    assert_eq!(store.state(id), State::Busy);
+    store.cancel(id);
+    store.ask_installed();
+    assert!(matches!(waiting.try_recv(), Ok(Job::Refresh)));
+    store
+        .sender
+        .post(inventory(Err("Stale failure".into()), false));
+    finished(&store, id, &task.control, Err(Failure::Cancelled));
+    store.poll(&context);
+    assert!(store.inventory_pending());
+    assert!(store.list_problem.is_none());
+    assert_eq!(store.state(id), State::Checking);
+    let copy = installed(id, "1.0.0", None).1;
+    store.sender.post(inventory(Ok(vec![copy]), true));
+    store.poll(&context);
+    assert!(store.inventory_ready());
+    assert_eq!(store.state(id), State::Open);
 }
 
 fn frame(context: &egui::Context, store: &mut Store, width: f32, events: Vec<Event>) {
@@ -298,7 +449,7 @@ fn a_cancelled_task_does_not_end_the_next_one() {
     store.install("org.example.a");
     store.cancel("org.example.a");
     store.install("org.example.a");
-    let first = waiting.recv().unwrap();
+    let first = change(waiting.recv().unwrap());
     finished(&store, &first.id, &first.control, Err(Failure::Cancelled));
     store.poll(&context);
     assert_eq!(store.state("org.example.a"), State::Busy);
@@ -469,7 +620,7 @@ fn another_library_takes_over_only_after_a_question() {
     assert_eq!(store.updates().len(), 3);
     // Update all leaves it out.
     store.agree(Dialog::Update(store.updates()));
-    let all: Vec<String> = waiting.try_iter().map(|task| task.id).collect();
+    let all: Vec<String> = waiting.try_iter().map(|job| change(job).id).collect();
     assert_eq!(all, ["org.example.a", "org.example.both"]);
     store.go(Page::Updates);
     store.press("org.example.other");
@@ -483,7 +634,7 @@ fn another_library_takes_over_only_after_a_question() {
         "{shown}"
     );
     store.agree(Dialog::Switch("org.example.other".into()));
-    let task = waiting.try_recv().unwrap();
+    let task = change(waiting.try_recv().unwrap());
     // From now on it belongs to the other library, also after a restart.
     finished(&store, &task.id, &task.control, Ok(()));
     store.poll(&context);
@@ -543,7 +694,10 @@ fn nothing_opens_while_an_app_is_being_replaced() {
 fn a_kept_version_is_offered_while_its_app_is_missing() {
     let folder = tempfile::tempdir().unwrap();
     let (context, mut store) = store(folder.path());
-    let info = serde_json::json!({"id": "org.example.gone", "name": "Gone", "version": "1.0.0"});
+    let info = serde_json::json!({
+        "id": "org.example.gone", "name": "Gone", "version": "1.0.0",
+        "signer": null, "digest": "0".repeat(64)
+    });
     let kept = Kept {
         info: serde_json::from_value(info).unwrap(),
         path: folder.path().join("previous-0-1.ewiz"),
@@ -586,8 +740,8 @@ fn picks_cross_categories_and_wait_for_approval_before_reaching_the_worker() {
     assert_eq!(store.page, Page::Queue);
     assert_eq!(store.rows(), ["org.example.a", "org.example.z"]);
     assert!(store.picks.is_empty());
-    let first = waiting.try_recv().unwrap();
-    let second = waiting.try_recv().unwrap();
+    let first = change(waiting.try_recv().unwrap());
+    let second = change(waiting.try_recv().unwrap());
     assert_eq!(first.id, "org.example.a");
     assert_eq!(second.id, "org.example.z");
     assert!(waiting.try_recv().is_err());

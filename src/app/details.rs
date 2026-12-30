@@ -54,6 +54,7 @@ impl Store {
             self.action(ui, id, true);
             let free = !matches!(self.state(id), State::Busy);
             if free
+                && self.inventory_ready()
                 && self.installed.contains_key(id)
                 && ui.add(Button::secondary(Icon::Trash, "Remove")).clicked()
             {
@@ -68,6 +69,9 @@ impl Store {
                 let (bar, _) = ui.allocate_exact_size(vec2(width, 4.0), Sense::hover());
                 parts::bar(ui, bar, part);
             }
+        }
+        if let Some(problem) = &self.list_problem {
+            Notice::warning(problem).show(ui);
         }
         if let Some(error) = self.errors.get(id) {
             Notice::warning(error).show(ui);

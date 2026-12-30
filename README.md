@@ -41,7 +41,9 @@ Compare a file with [SHA256SUMS](https://github.com/BatchRouter/StoreWiz/release
 2. Choose **Install** for one app, or select several apps and choose **Review installs**. Check the publishers and package addresses before confirming.
 3. Choose Open when it is done. The app is also in your menu.
 
-Updates lists the apps that have a newer version. Installed lists what you have, with a button to remove it.
+Installed lists the apps managed by ExeWiz. Open an app’s details to remove it. Updates lists the apps that have a newer version.
+
+At startup StoreWiz can show the catalog before ExeWiz finishes checking installed packages. You can browse while **Checking installed apps…** is visible. Install and update actions become available after the check succeeds. If the check fails, choose **Retry**. Refresh with F5 to check again.
 
 ## Terminal picker
 

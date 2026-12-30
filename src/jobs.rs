@@ -240,6 +240,13 @@ pub struct Task {
     pub control: Arc<Control>,
 }
 
+/// Refreshes and changes share a worker. A slow list can never arrive after
+/// the result of a later install, or see a partially replaced app.
+pub enum Job {
+    Refresh,
+    Change(Box<Task>),
+}
+
 /// Runs one task to its end.
 pub fn perform(task: &Task, ewiz: Option<&Ewiz>, cache: &Path, local: bool) -> Result<(), Failure> {
     let control = &task.control;
@@ -380,14 +387,33 @@ fn install(
     else {
         return Err(Failure::Message(refusal));
     };
+    // The window's inventory is only a display snapshot. Require a fully
+    // verified, still-managed unsigned copy identical to the one approved.
+    let unchanged = ewiz
+        .list()
+        .map_err(Failure::Message)?
+        .into_iter()
+        .any(|app| app.info.id == task.id && app.path == old.path && app.info == old.info);
+    if !unchanged {
+        return Err("The installed copy changed. Refresh and review the update again.".into());
+    }
     let name = format!(
         "previous-{}-{}.ewiz",
         net::sha256(task.id.as_bytes()),
         std::process::id()
     );
     let kept: PathBuf = folder.join(name);
-    std::fs::copy(&old.path, &kept)
-        .map_err(|_| "Could not keep a copy of the old version, so nothing was changed.")?;
+    let failed = "Could not keep a copy of the old version, so nothing was changed.";
+    // Never overwrite an earlier recovery file, even if a process ID is reused.
+    let mut source = std::fs::File::open(&old.path).map_err(|_| failed)?;
+    let mut backup = std::fs::File::create_new(&kept).map_err(|_| failed)?;
+    let copied = std::io::copy(&mut source, &mut backup).and_then(|_| backup.sync_all());
+    drop(backup);
+    drop(source);
+    if copied.is_err() || !ewiz.inspect(&kept).is_ok_and(|info| info == old.info) {
+        let _ = std::fs::remove_file(&kept);
+        return Err(failed.into());
+    }
     task.control.gap.store(true, Ordering::Relaxed);
     let outcome = match patiently(control, WAIT, || ewiz.remove(&task.id)) {
         Err(failure) => Err(failure),
@@ -428,7 +454,7 @@ pub struct Kept {
 
 /// The old versions that can be put back. One whose app is installed in another
 /// version is deleted.
-pub fn kept_versions(ewiz: &Ewiz, cache: &Path) -> Vec<Kept> {
+fn kept_versions(ewiz: &Ewiz, cache: &Path, installed: &[Installed]) -> Vec<Kept> {
     let Ok(files) = std::fs::read_dir(cache.join("downloads")) else {
         return Vec::new();
     };
@@ -445,15 +471,13 @@ pub fn kept_versions(ewiz: &Ewiz, cache: &Path) -> Vec<Kept> {
             Some(Kept { info, path })
         })
         .collect();
-    if kept.is_empty() {
-        return kept;
-    }
-    let Ok(installed) = ewiz.list() else {
-        return Vec::new();
-    };
     kept.retain(|old| {
         let app = installed.iter().find(|app| app.info.id == old.info.id);
-        if app.is_some_and(|app| app.info.version != old.info.version) {
+        // Inventory alone must never authorize deleting a recovery file.
+        if let Some(app) = app
+            && app.info.version != old.info.version
+            && ewiz.inspect(&app.path).is_ok_and(|info| info == app.info)
+        {
             let _ = std::fs::remove_file(&old.path);
         }
         app.is_none()
@@ -474,7 +498,12 @@ pub enum Message {
     /// All icons that were asked for have been sent.
     IconsRead,
     /// `None`: ExeWiz is not on this computer.
-    Installed(Option<Result<Vec<Installed>, String>>, Option<Ewiz>),
+    Installed {
+        list: Option<Result<Vec<Installed>, String>>,
+        ewiz: Option<Ewiz>,
+        /// A task may have been cancelled while a refresh waited behind it.
+        refresh: bool,
+    },
     /// Old versions that can be put back.
     Kept(Vec<Kept>),
     /// The ExeWiz that is here and the newest one there is.
@@ -539,33 +568,44 @@ impl Sender {
         find: impl Fn() -> Option<Ewiz> + Send + 'static,
         cache: PathBuf,
         local: bool,
-    ) -> mpsc::Sender<Task> {
-        let (tasks, waiting) = mpsc::channel::<Task>();
+    ) -> mpsc::Sender<Job> {
+        let (tasks, waiting) = mpsc::channel::<Job>();
         self.spawn(move |sender| {
-            let post_kept = |ewiz: Option<Ewiz>| {
-                if let Some(ewiz) = ewiz {
-                    sender.post(Message::Kept(kept_versions(&ewiz, &cache)));
-                }
-            };
-            post_kept(find());
-            while let Ok(task) = waiting.recv() {
-                let result = perform(&task, find().as_ref(), &cache, local);
+            while let Ok(job) = waiting.recv() {
+                let finished = match job {
+                    Job::Refresh => None,
+                    Job::Change(task) => {
+                        let result = perform(&task, find().as_ref(), &cache, local);
+                        Some(Message::Finished {
+                            id: task.id,
+                            control: task.control,
+                            result,
+                        })
+                    }
+                };
+                let ewiz = find();
+                let list = ewiz.as_ref().map(Ewiz::inventory);
+                // Recovery separately verifies both copies before cleanup.
+                let kept = match (&ewiz, &list) {
+                    (Some(ewiz), Some(Ok(apps))) => Some(kept_versions(ewiz, &cache, apps)),
+                    _ => None,
+                };
                 // The new list goes first, so the window never shows old state.
-                sender.post(installed(find()));
-                post_kept(find());
-                sender.post(Message::Finished {
-                    id: task.id,
-                    control: task.control,
-                    result,
+                sender.post(Message::Installed {
+                    list,
+                    ewiz,
+                    refresh: finished.is_none(),
                 });
+                if let Some(kept) = kept {
+                    sender.post(Message::Kept(kept));
+                }
+                if let Some(finished) = finished {
+                    sender.post(finished);
+                }
             }
         });
         tasks
     }
-}
-
-pub fn installed(ewiz: Option<Ewiz>) -> Message {
-    Message::Installed(ewiz.as_ref().map(Ewiz::list), ewiz)
 }
 
 #[cfg(all(test, unix))]
